@@ -171,7 +171,7 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
       <p>Cancellations are requested by email to <a href="mailto:refunds@globaltradetravel.com" style="color:#8a6420">refunds@globaltradetravel.com</a>. See the <a href="/cancellation-policy/" style="color:#8a6420">Cancellation Policy</a> and <a href="/terms/" style="color:#8a6420">Terms</a>.</p></div>
   </div>
   <aside class="card aside">
-    <h2 style="font-size:22px">${pkgs.length === 1 ? 'Trip price' : 'Packages'}</h2>
+    <h2 style="font-size:22px">${pkgs.length > 1 ? 'Packages' : 'Trip price'}</h2>
     ${pkgs.length ? pkgs.map(({ pkg, left }) => {
       const q = quote(pkg, 1, taxBp);
       return html`<div class="pkg"><div><div class="nm">${pkg.name}</div>${pkg.description ? html`<div class="muted">${pkg.description}</div>` : ''}
