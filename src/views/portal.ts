@@ -1,0 +1,189 @@
+import { html, raw, Raw } from './html';
+import { page, ICON, dateRange, fmtDate } from './layout';
+import { money } from '../pricing';
+import { DOC_TYPES, DOC_STATUS, VISA_STATUS, FLIGHT_STATUS } from '../docs';
+import type { FinanceState } from '../finance';
+import type { Reservation, Trip, Traveler } from '../db';
+
+const portalPage = (title: string, body: Raw, signedIn = true) => {
+  const r = page({ title: `${title} — Traveler Portal`, noindex: true }, html`
+<section class="page-hero"><div class="shade"><div class="wrap" style="padding-top:44px;padding-bottom:44px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
+  <div><div class="eyebrow">Traveler Portal</div><h1 class="serif" style="margin:10px 0 0;font-size:40px">${title}</h1></div>
+  ${signedIn ? html`<div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-ghost" href="/portal/">My trips</a><form method="post" action="/portal/logout" style="margin:0"><button class="btn btn-ghost" type="submit">Sign out</button></form></div>` : ''}
+</div></div></section>
+<section class="form-page"><div class="wrap">${body}</div></section>`);
+  r.headers.set('Cache-Control', 'no-store');
+  return r;
+};
+
+const flashBox = (flash?: { ok?: string; err?: string }) =>
+  flash?.err ? html`<div class="alert err" role="alert" style="margin-bottom:18px">${flash.err}</div>` : flash?.ok ? html`<div class="alert ok" role="status" style="margin-bottom:18px">${flash.ok}</div>` : '';
+
+export function loginPage(o: { error?: string; sent?: boolean; email?: string; code?: string; next?: string } = {}): Response {
+  return portalPage('Sign in', html`
+<div class="form-grid">
+  <div class="main" style="max-width:720px">
+    ${o.error ? html`<div class="alert err" role="alert">${o.error}</div>` : ''}
+    ${o.sent ? html`<div class="alert ok" role="status">If that email has a booking with us, a sign-in link is on its way. It expires in 30 minutes.</div>` : ''}
+    <form method="post" action="/portal/login" class="card" style="display:flex;flex-direction:column;gap:14px">
+      <h2>Sign in with your reservation code</h2>
+      <p class="muted" style="margin:0">Your code starts with GTT- and is in your booking confirmation.</p>
+      <input type="hidden" name="next" value="${o.next || ''}">
+      <div class="row2">
+        <label class="f">Email used for the booking<input type="email" name="email" required autocomplete="email" value="${o.email || ''}"></label>
+        <label class="f">Reservation code<input name="code" required placeholder="GTT-ABC123" autocomplete="off" style="text-transform:uppercase" value="${o.code || ''}"></label>
+      </div>
+      <div><button class="btn btn-navy" type="submit">Sign in</button></div>
+    </form>
+    <form method="post" action="/portal/link" class="card" style="display:flex;flex-direction:column;gap:14px">
+      <h2>Or get a sign-in link by email</h2>
+      <label class="f" style="max-width:420px">Email<input type="email" name="email" required autocomplete="email" value="${o.email || ''}"></label>
+      <div><button class="btn btn-outline" type="submit">Email me a link</button></div>
+    </form>
+    <p class="muted">No booking yet? <a href="/trips/" style="color:#8a6420">See our trips</a>. Need help? <a href="https://wa.me/19414679063" style="color:#8a6420">WhatsApp us</a>.</p>
+  </div>
+</div>`, false);
+}
+
+const stLabel: Record<string, string> = { pending_payment: 'Awaiting payment', deposit_paid: 'Seat reserved', paid_in_full: 'Paid in full', cancelled: 'Cancelled', expired: 'Not completed' };
+
+export function homePage(email: string, list: { r: Reservation; trip: Trip; f: FinanceState; todo: number }[]): Response {
+  return portalPage('My trips', html`
+<p class="muted" style="margin-top:0">Signed in as <strong>${email}</strong></p>
+${list.length ? html`<div style="display:flex;flex-direction:column;gap:16px">${list.map(({ r, trip, f, todo }) => html`
+<a class="card" href="/portal/r/${r.code}" style="display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:center">
+  <div>
+    <div class="eyebrow">${r.code} · ${stLabel[r.status] || r.status}</div>
+    <h2 style="margin:6px 0 4px">${trip.title}</h2>
+    <div class="muted">${trip.start_date ? dateRange(trip.start_date, trip.end_date) : 'Dates to be announced'} · ${r.travelers_count} traveler${r.travelers_count === 1 ? '' : 's'}</div>
+  </div>
+  <div style="text-align:right">
+    ${r.status === 'cancelled' || r.status === 'expired' ? '' : f.balance_cents > 0 ? html`<div class="muted">Balance</div><div style="font-size:22px;font-weight:700;color:#0b1d35">${money(f.balance_cents)}</div>` : html`<div style="font-weight:700;color:#185c34">Paid in full</div>`}
+    ${todo ? html`<div class="badge" style="margin-top:6px">${todo} thing${todo === 1 ? '' : 's'} to do</div>` : ''}
+  </div>
+</a>`)}</div>` : html`<div class="card"><p>We couldn't find a booking for this email yet.</p><a class="btn btn-gold" href="/trips/">See our trips</a></div>`}`);
+}
+
+export interface PortalReservation {
+  r: Reservation; trip: Trip; pkgName: string; f: FinanceState; travelers: (Traveler & { docs: any[] })[];
+  payments: any[]; refunds: any[]; canPayOnline: boolean; flash?: { ok?: string; err?: string };
+}
+
+export function reservationPage(p: PortalReservation): Response {
+  const { r, trip, f } = p;
+  const closed = r.status === 'cancelled' || r.status === 'expired';
+  const pct = f.amount_due_cents ? Math.min(100, Math.round((r.paid_cents / f.amount_due_cents) * 100)) : 0;
+  const todos: Raw[] = [];
+  if (!closed && r.status === 'pending_payment') todos.push(html`Complete your deposit to reserve your seat.`);
+  for (const t of p.travelers) for (const d of t.docs) if (d.status === 'requested' || d.status === 'rejected') todos.push(html`Upload <strong>${DOC_TYPES[d.doc_type]?.label || d.doc_type}</strong> for ${t.first_name} ${t.last_name}.`);
+  for (const t of p.travelers) if (!t.emergency_name && !closed) todos.push(html`Add an emergency contact for ${t.first_name} ${t.last_name}.`);
+  if (!closed && f.balance_cents > 0 && f.balance_due_date) todos.push(html`Pay your balance of ${money(f.balance_cents)} by ${fmtDate(f.balance_due_date)}.`);
+
+  const payForm = !closed && f.balance_cents > 0 && r.status !== 'pending_payment' ? (p.canPayOnline ? html`
+    <form method="post" action="/portal/r/${r.code}/pay" style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+      <label class="choice"><input type="radio" name="mode" value="full" checked> <span><strong>Pay the full balance</strong> — ${money(f.balance_cents)}</span></label>
+      ${f.last_installment ? html`<p class="muted" style="margin:0">This is your last available installment, so it pays the full balance.</p>` : html`
+      <label class="choice"><input type="radio" name="mode" value="custom"> <span style="flex:1"><strong>Pay another amount</strong>
+        <span style="display:flex;gap:8px;align-items:center;margin-top:8px">$<input name="amount" inputmode="decimal" placeholder="${(f.min_payment_cents / 100).toFixed(0)}" style="font:inherit;padding:10px;border:1px solid #cfc6b4;border-radius:8px;width:160px" aria-label="Amount in dollars"></span>
+        <span class="muted">Minimum ${money(f.min_payment_cents)}. ${f.installments_left} installment${f.installments_left === 1 ? '' : 's'} left.</span></span></label>`}
+      <div><button class="btn btn-gold" type="submit">Continue to secure payment ${ICON.arrow}</button></div>
+    </form>` : html`<div class="alert info" style="margin-top:14px">To make a payment, contact us at <a href="mailto:business@globaltradetravel.com" style="color:#6b4c14">business@globaltradetravel.com</a> or <a href="https://wa.me/19414679063" style="color:#6b4c14">WhatsApp</a>.</div>`) : '';
+
+  const travelerCard = (t: Traveler & { docs: any[] }) => {
+    const locked = t.flight_status === 'booked';
+    return html`
+<div class="card" id="t${t.id}">
+  <h2 style="font-size:22px">${t.first_name} ${t.last_name}${t.position === 1 ? html` <span class="muted" style="font-size:14px">(lead traveler)</span>` : ''}</h2>
+  <div class="two" style="margin-bottom:8px">
+    <div><div class="eyebrow">Visa</div><p style="margin:4px 0 0;font-weight:600;color:#0b1d35">${VISA_STATUS[t.visa_status] || t.visa_status}</p></div>
+    <div><div class="eyebrow">Flight</div><p style="margin:4px 0 0;font-weight:600;color:#0b1d35">${FLIGHT_STATUS[t.flight_status] || t.flight_status}</p>${t.flight_details ? html`<p class="muted" style="white-space:pre-line;margin:4px 0 0">${t.flight_details}</p>` : ''}</div>
+  </div>
+  <h3 style="margin:18px 0 8px;color:#0b1d35;font-size:17px">Travel documents</h3>
+  ${t.docs.length ? html`<div style="display:flex;flex-direction:column;gap:10px">${t.docs.map((d) => html`
+    <div style="border:1px solid #ece6da;border-radius:12px;padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+        <strong style="color:#0b1d35">${DOC_TYPES[d.doc_type]?.label || d.doc_type}</strong>
+        <span class="st ${d.status === 'approved' ? 'paid_in_full' : d.status === 'uploaded' ? 'deposit_paid' : d.status === 'rejected' ? 'cancelled' : 'pending_payment'}">${DOC_STATUS[d.status]}</span>
+      </div>
+      ${d.status === 'rejected' && d.note ? html`<div class="alert info" style="margin-top:10px">${d.note}</div>` : ''}
+      ${d.file_name ? html`<p class="muted" style="margin:6px 0 0">${d.file_name} · <a href="/portal/r/${r.code}/docs/${d.id}" style="color:#8a6420">View</a></p>` : ''}
+      ${!closed && (d.status === 'requested' || d.status === 'rejected') ? html`
+      <p class="muted" style="margin:6px 0 10px">${DOC_TYPES[d.doc_type]?.help || ''}</p>
+      <form method="post" action="/portal/r/${r.code}/docs/${d.id}" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <input type="file" name="file" required accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" aria-label="Choose file for ${DOC_TYPES[d.doc_type]?.label || d.doc_type}">
+        <button class="btn btn-navy" type="submit" style="padding:10px 18px">Upload</button>
+        <span class="muted">PDF or photo, up to 10 MB</span>
+      </form>` : ''}
+    </div>`)}</div>` : html`<p class="muted">No documents needed yet. We'll email you when we need something.</p>`}
+  <h3 style="margin:20px 0 8px;color:#0b1d35;font-size:17px">Emergency contact</h3>
+  ${locked ? html`<p class="muted">${t.emergency_name ? html`${t.emergency_name} · ${t.emergency_phone || ''}${t.emergency_relation ? html` · ${t.emergency_relation}` : ''}` : 'Not provided'}<br>Locked because the flight is booked. To change it, contact us.</p>`
+    : closed ? html`<p class="muted">${t.emergency_name || 'Not provided'}</p>` : html`
+  <form method="post" action="/portal/r/${r.code}/travelers/${t.id}/emergency" class="row3" style="align-items:end">
+    <label class="f">Name<input name="name" required maxlength="80" value="${t.emergency_name || ''}"></label>
+    <label class="f">Phone<input type="tel" name="phone" required maxlength="40" value="${t.emergency_phone || ''}"></label>
+    <label class="f">Relationship<input name="relation" maxlength="40" value="${t.emergency_relation || ''}"></label>
+    <div><button class="btn btn-outline" type="submit">Save contact</button></div>
+  </form>`}
+</div>`;
+  };
+
+  return portalPage(trip.title, html`
+${flashBox(p.flash)}
+<div class="form-grid portal-grid">
+  <div class="main">
+    ${todos.length && !closed ? html`<div class="card" style="border-left:4px solid #d6ad60"><h2 style="font-size:22px">Your next steps</h2><ul class="checks">${todos.map((t) => html`<li>${ICON.check}<span>${t}</span></li>`)}</ul></div>`
+      : !closed ? html`<div class="alert ok">You're all set for now. We'll email you if we need anything.</div>` : ''}
+    ${closed ? html`<div class="alert info">This reservation is ${r.status === 'cancelled' ? 'cancelled' : 'not completed'}. Questions? Email <a href="mailto:business@globaltradetravel.com" style="color:#6b4c14">business@globaltradetravel.com</a>.</div>` : ''}
+    ${p.travelers.map(travelerCard)}
+    <div class="card">
+      <h2 style="font-size:22px">Payment history</h2>
+      ${p.payments.length ? html`<div class="tbl-box"><table class="tbl"><thead><tr><th>Date</th><th>Payment</th><th class="num">Amount</th><th></th></tr></thead><tbody>
+        ${p.payments.map((x) => html`<tr><td>${fmtDate((x.paid_at || x.created_at).slice(0, 10))}</td><td>${x.kind === 'initial' ? (r.pay_option === 'full' ? 'Payment in full' : 'Deposit') : x.kind === 'installment' ? 'Installment' : 'Payment'}${x.refunded_cents ? html` <span class="muted">(refunded ${money(x.refunded_cents)})</span>` : ''}</td><td class="num">${money(x.amount_cents)}</td><td><a href="/portal/r/${r.code}/receipt/${x.id}" style="color:#8a6420">Receipt</a></td></tr>`)}
+        ${p.refunds.filter((x) => x.method === 'manual').map((x) => html`<tr><td>${fmtDate(x.created_at.slice(0, 10))}</td><td>Refund</td><td class="num">−${money(x.amount_cents)}</td><td></td></tr>`)}
+      </tbody></table></div>` : html`<p class="muted">No payments yet.</p>`}
+      <p class="muted" style="margin-top:14px">Need to cancel? Email <a href="mailto:refunds@globaltradetravel.com?subject=${encodeURIComponent('Cancellation request ' + r.code)}" style="color:#8a6420">refunds@globaltradetravel.com</a> with your reservation code. See the <a href="/cancellation-policy/" style="color:#8a6420">Cancellation Policy</a>.</p>
+    </div>
+  </div>
+  <aside class="card aside">
+    <div class="eyebrow">${r.code}</div>
+    <h2 style="font-size:22px;margin-top:6px">${stLabel[r.status] || r.status}</h2>
+    <div class="sumrow"><span>Dates</span><span>${trip.start_date ? dateRange(trip.start_date, trip.end_date) : 'To be announced'}</span></div>
+    <div class="sumrow"><span>Package</span><span>${p.pkgName}</span></div>
+    <div class="sumrow"><span>Travelers</span><span>${r.travelers_count}</span></div>
+    <div class="sumrow total"><span>Trip total</span><span>${money(r.total_cents)}</span></div>
+    ${f.finance_charge_cents ? html`<div class="sumrow"><span>Finance charge (5%)</span><span>${money(f.finance_charge_cents)}</span></div>` : ''}
+    <div class="sumrow"><span>Paid</span><span>${money(r.paid_cents)}</span></div>
+    ${!closed ? html`<div style="height:10px;background:#ece6da;border-radius:999px;overflow:hidden;margin:8px 0" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Paid ${pct}%"><div style="height:100%;width:${pct}%;background:#d6ad60"></div></div>
+    <div class="due"><div class="sumrow"><span>Balance</span><strong>${money(f.balance_cents)}</strong></div>
+      ${f.balance_cents > 0 && f.balance_due_date ? html`<div class="sumrow"><span>Due by</span><span>${fmtDate(f.balance_due_date)}</span></div>` : ''}
+      ${f.balance_cents > 0 && f.interest_free_until && !f.finance_charge_cents ? html`<div class="sumrow"><span>Interest-free until</span><span>${fmtDate(f.interest_free_until)}</span></div>` : ''}
+    </div>
+    ${f.overdue ? html`<div class="alert err">Your balance is past due. Please pay or contact us.</div>` : ''}
+    ${f.balance_cents > 0 && f.interest_free_until && !f.finance_charge_cents ? html`<p class="muted" style="margin:0">Pay off the balance by ${fmtDate(f.interest_free_until)} to avoid the one-time 5% finance charge on the unpaid amount.</p>` : ''}
+    ${payForm}` : ''}
+  </aside>
+</div>`);
+}
+
+export function receiptPage(r: Reservation, trip: Trip, pay: any): Response {
+  const res = page({ title: `Receipt ${r.code} — Global Trade Travel`, noindex: true }, html`
+<section class="detail"><div class="wrap" style="max-width:760px">
+  <p class="no-print"><a href="/portal/r/${r.code}" style="color:#8a6420">← Back to my trip</a> · <a href="#" onclick="window.print();return false" style="color:#8a6420">Print</a></p>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap"><div><div class="serif" style="font-size:24px;color:#0b1d35">Global Trade Travel</div><div class="muted">business@globaltradetravel.com · +1 941-467-9063</div></div>
+    <div style="text-align:right"><div class="eyebrow">Receipt</div><div style="font-weight:700">#${String(pay.id).padStart(6, '0')}</div><div class="muted">${fmtDate((pay.paid_at || pay.created_at).slice(0, 10))}</div></div></div>
+    <hr style="border:0;border-top:1px solid #ece6da;margin:20px 0">
+    <div class="sumrow"><span>Received from</span><span>${r.lead_name}</span></div>
+    <div class="sumrow"><span>Reservation</span><span>${r.code}</span></div>
+    <div class="sumrow"><span>Trip</span><span>${trip.title}${trip.start_date ? ' · ' + dateRange(trip.start_date, trip.end_date) : ''}</span></div>
+    <div class="sumrow"><span>Payment</span><span>${pay.kind === 'initial' ? (r.pay_option === 'full' ? 'Payment in full' : 'Deposit') : pay.kind === 'installment' ? 'Installment' : 'Payment'}${pay.method && pay.method !== 'stripe' ? ` (${pay.method})` : ' (card)'}</span></div>
+    <div class="sumrow total"><span>Amount paid</span><span>${money(pay.amount_cents)}</span></div>
+    ${pay.refunded_cents ? html`<div class="sumrow"><span>Refunded</span><span>−${money(pay.refunded_cents)}</span></div>` : ''}
+    <div class="sumrow"><span>Paid to date on this reservation</span><span>${money(r.paid_cents)}</span></div>
+    <div class="sumrow"><span>Remaining balance</span><span>${money(Math.max(0, r.total_cents + r.finance_charge_cents - r.paid_cents - (r.refunded_cents || 0)))}</span></div>
+  </div>
+</div></section>
+<style>@media print{.gtt-hdr,.footer,.no-print{display:none!important}.detail{background:#fff}}</style>`);
+  res.headers.set('Cache-Control', 'no-store');
+  return res;
+}

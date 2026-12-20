@@ -16,8 +16,16 @@ export interface Reservation {
   pay_option: 'deposit' | 'full'; lead_name: string; lead_email: string; lead_phone: string | null; travelers_count: number;
   unit_price_cents: number; unit_discount_cents: number; unit_services_cents: number; subtotal_cents: number;
   tax_rate_bp: number; tax_cents: number; total_cents: number; deposit_pct: number; deposit_cents: number;
-  paid_cents: number; created_at: string;
+  paid_cents: number; created_at: string; deposit_paid_at: string | null; finance_charge_cents: number;
+  finance_assessed_at: string | null; cancelled_at: string | null; notes: string | null; refunded_cents: number;
 }
+export interface Traveler {
+  id: number; reservation_id: number; position: number; first_name: string; last_name: string; email: string | null; phone: string | null;
+  visa_status: string; flight_status: string; flight_details: string | null; emergency_name: string | null; emergency_phone: string | null; emergency_relation: string | null;
+}
+
+export const installmentsPaid = (db: D1Database, reservationId: number) =>
+  db.prepare("SELECT COUNT(*) AS n FROM payments WHERE reservation_id=? AND kind='installment' AND status IN ('paid','partially_refunded','refunded')").bind(reservationId).first<{ n: number }>().then((r) => r?.n ?? 0);
 
 export const json = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
 
@@ -68,20 +76,28 @@ export async function createReservation(db: D1Database, p: {
 export const log = (db: D1Database, actor: string, action: string, ref: string | null, detail: string | null) =>
   db.prepare('INSERT INTO audit_log (actor, action, ref, detail) VALUES (?,?,?,?)').bind(actor, action, ref, detail).run();
 
-/** Recalculates what has been paid from the payments table, so running it twice changes nothing. */
+/**
+ * Recalculates what has been paid from the payments and refunds tables, so running it twice changes nothing.
+ * paid_cents = money received − money refunded. Status follows money received (a refund never un-confirms a seat;
+ * staff cancel the reservation for that).
+ */
 export function recomputeStmt(db: D1Database, reservationId: number) {
+  const gross = `(SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE reservation_id = ?1 AND status IN ('paid','partially_refunded','refunded'))`;
+  const refunded = `(SELECT COALESCE(SUM(amount_cents),0) FROM refunds WHERE reservation_id = ?1)`;
   return db.prepare(`UPDATE reservations SET
-      paid_cents = (SELECT COALESCE(SUM(amount_cents - refunded_cents),0) FROM payments WHERE reservation_id = ?1 AND status IN ('paid','partially_refunded','refunded')),
+      paid_cents = ${gross} - ${refunded},
+      refunded_cents = ${refunded},
+      deposit_paid_at = COALESCE(deposit_paid_at, CASE WHEN ${gross} >= deposit_cents THEN strftime('%Y-%m-%dT%H:%M:%SZ','now') END),
       status = CASE
         WHEN status = 'cancelled' THEN status
-        WHEN (SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE reservation_id = ?1 AND status IN ('paid','partially_refunded','refunded')) >= total_cents THEN 'paid_in_full'
-        WHEN (SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE reservation_id = ?1 AND status IN ('paid','partially_refunded','refunded')) >= deposit_cents THEN 'deposit_paid'
+        WHEN ${gross} >= total_cents + finance_charge_cents THEN 'paid_in_full'
+        WHEN ${gross} >= deposit_cents THEN 'deposit_paid'
         ELSE status END,
       updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
     WHERE id = ?1`).bind(reservationId);
 }
 
-export interface SettleResult { ok: boolean; newlyPaid: boolean; reason?: string; reservation?: Reservation }
+export interface SettleResult { ok: boolean; newlyPaid: boolean; reason?: string; reservation?: Reservation; payment?: { kind: string; amount_cents: number } }
 
 /**
  * Marks a Checkout Session as paid after checking it against what we created:
@@ -105,5 +121,5 @@ export async function settleSession(db: D1Database, session: any, env: 'test' | 
   const newlyPaid = (upd.meta?.changes ?? 0) > 0;
   const reservation = await db.prepare('SELECT * FROM reservations WHERE id = ?').bind(pay.reservation_id).first<Reservation>();
   if (newlyPaid) await log(db, 'stripe', 'payment_paid', reservation?.code ?? null, `${pay.kind} ${pay.amount_cents} ${session.id}`);
-  return { ok: true, newlyPaid, reservation: reservation ?? undefined };
+  return { ok: true, newlyPaid, reservation: reservation ?? undefined, payment: { kind: pay.kind, amount_cents: pay.amount_cents } };
 }

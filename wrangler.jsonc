@@ -6,11 +6,12 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "observability": { "enabled": true },
+  "triggers": { "crons": ["0 15 * * *"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "globaltradetravel", "database_id": "4a815706-a781-4506-94e2-71b2059b4e97", "migrations_dir": "migrations" }
   ],
   "vars": {
-    "SITE_URL": "https://globaltradetravel.com",
+    "SITE_URL": "https://globaltradetravel.rickyson89.workers.dev",
     "TAX_RATE_BP": "1000",
     "STAFF_EMAIL": "business@globaltradetravel.com",
     "MAIL_FROM": "Global Trade Travel <bookings@globaltradetravel.com>",

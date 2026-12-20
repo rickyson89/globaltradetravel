@@ -32,7 +32,7 @@ ${o.canonical ? html`<link rel="canonical" href="${o.canonical}">` : ''}
 <meta property="og:title" content="${o.title}">
 <meta property="og:image" content="/images/gtt-banner-skyline.jpg">
 <link rel="icon" href="/images/favicon.png">
-<link rel="stylesheet" href="/css/site.css?v=2">
+<link rel="stylesheet" href="/css/site.css?v=4">
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -49,6 +49,7 @@ ${o.canonical ? html`<link rel="canonical" href="${o.canonical}">` : ''}
       ${nav('/#about', 'About', 'about')}
       ${nav('/#faq', 'FAQ', 'faq')}
       <a href="mailto:business@globaltradetravel.com">Contact</a>
+      <a href="/portal/" style="display:flex;gap:6px;align-items:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Traveler Portal</a>
     </nav>
     <a class="cta" href="/trips/">Explore Trips <span class="arrow">→</span></a>
     <label class="burger" for="menu-toggle" aria-hidden="true"><span></span><span></span><span></span></label>
@@ -56,6 +57,7 @@ ${o.canonical ? html`<link rel="canonical" href="${o.canonical}">` : ''}
   <div class="drawer">
     <a href="/">Home</a><a href="/trips/">Trips</a><a href="/#about">About</a><a href="/#faq">FAQ</a>
     <a href="mailto:business@globaltradetravel.com">Contact</a>
+    <a href="/portal/">Traveler Portal</a>
   </div>
 </header>
 <main id="main">${body}</main>
@@ -68,6 +70,7 @@ ${o.canonical ? html`<link rel="canonical" href="${o.canonical}">` : ''}
       </div>
       <div class="cols">
         <div><strong>Explore</strong><a href="/trips/">Business Trips</a><a href="/#about">About</a><a href="/#included">What's Included</a><a href="/#faq">FAQ</a></div>
+        <div><strong>Travelers</strong><a href="/portal/">Traveler Portal</a><a href="/portal/">Make a payment</a><a href="/portal/">Upload documents</a></div>
         <div><strong>Contact</strong><a href="mailto:business@globaltradetravel.com">business@globaltradetravel.com</a><a href="https://wa.me/19414679063" target="_blank" rel="noopener">WhatsApp +1 941-467-9063</a><a href="mailto:refunds@globaltradetravel.com">refunds@globaltradetravel.com</a></div>
         <div><strong>Policies</strong><a href="/terms/">Terms &amp; Conditions</a><a href="/cancellation-policy/">Cancellation Policy</a><a href="/privacy/">Privacy Policy</a></div>
       </div>

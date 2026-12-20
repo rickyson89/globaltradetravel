@@ -24,8 +24,8 @@ r = await fetch(B + '/'); ok(r.headers.get('x-frame-options') === 'DENY' && r.he
 
 // --- admin auth
 r = await fetch(B + '/admin/', { redirect: 'manual' }); ok(r.status === 302 && r.headers.get('location').includes('/admin/login'), 'admin requires login');
-r = await post('/admin/login', { password: 'wrong' }); ok(r.status === 401, 'wrong password rejected');
-r = await post('/admin/login', { password: 'local-admin-password' }); ok(r.status === 303, 'login ok');
+r = await post('/admin/login', { email: 'business@globaltradetravel.com', password: 'wrong' }); ok(r.status === 401, 'wrong password rejected');
+r = await post('/admin/login', { email: 'business@globaltradetravel.com', password: 'local-admin-password' }); ok(r.status === 303, 'login ok');
 const cookie = r.headers.get('set-cookie').split(';')[0]; ok(/HttpOnly/.test(r.headers.get('set-cookie')) && /SameSite=Strict/.test(r.headers.get('set-cookie')), 'cookie flags');
 ok((await fetch(B + '/admin/', { headers: { Cookie: 'gtt_admin=9999999999.deadbeef' }, redirect: 'manual' })).status === 302, 'forged cookie rejected');
 const A = { Cookie: cookie };
@@ -121,11 +121,11 @@ ok(pay1.refunded_cents === 100000 && pay1.status === 'partially_refunded' && res
 
 // --- admin views
 h = await (await fetch(B + '/admin/', { headers: A })).text();
-ok(h.includes('test</strong> keys') && h.includes('Collected (live)') && h.includes('>$0<'), 'dashboard: test notice, live totals exclude test');
+ok(h.includes('test</strong> keys') && h.includes('Collected (live') && h.includes('>$0<'), 'dashboard: test notice, live totals exclude test');
 h = await (await fetch(B + '/admin/reservations?env=test', { headers: A })).text(); ok(h.includes(res1.code) && h.includes(res3.code), 'test reservations listed');
 h = await (await fetch(B + '/admin/reservations?env=live', { headers: A })).text(); ok(!h.includes(res1.code), 'live list excludes test');
 h = await (await fetch(B + `/admin/reservations/${res1.code}`, { headers: A })).text(); ok(h.includes('&lt;script&gt;') && !h.includes('<script>alert'), 'admin escapes names');
-ok(h.includes('payment_paid') && h.includes('refund_recorded'), 'history shows events');
+ok(h.includes('payment paid') && h.includes('refund recorded'), 'history shows events');
 r = await post(`/admin/reservations/${res1.code}/cancel`, {}, A); ok(sql(`SELECT status FROM reservations WHERE id=${res1.id}`)[0].status === 'cancelled', 'cancel');
 await hook(ev('evt_ref2', 'charge.refunded', { id: 'ch_1', payment_intent: 'pi_' + pay1.stripe_session_id, amount_refunded: 550000 }));
 ok(sql(`SELECT status, paid_cents FROM reservations WHERE id=${res1.id}`)[0].status === 'cancelled', 'cancelled stays cancelled after refund');

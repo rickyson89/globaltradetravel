@@ -131,10 +131,11 @@ export function confirmationPage(r: Reservation, trip: Trip, state: 'paid' | 'pr
   <h2 style="margin-top:26px;font-size:20px">What happens next</h2>
   <ul class="checks">
     <li>${ICON.check}Our team will contact you within one business day to welcome you and explain the next steps.</li>
-    <li>${ICON.check}We'll tell you which travel documents we need (passport, photo and visa forms) and when.</li>
+    <li>${ICON.check}We'll ask for your travel documents (passport, photo and visa form) in your Traveler Portal, and email you when we do.</li>
     ${r.total_cents > r.paid_cents ? html`<li>${ICON.check}Your remaining balance of ${money(r.total_cents - r.paid_cents)} is due 30 days before departure and can be paid in installments.</li>` : ''}
   </ul>
-  <p style="margin-top:22px"><a class="btn btn-navy" href="/">Back to home</a> <a class="btn btn-outline" href="https://wa.me/19414679063" target="_blank" rel="noopener">WhatsApp us</a></p>
+  <p style="margin-top:22px"><a class="btn btn-gold" href="/portal/r/${r.code}">Go to my Traveler Portal ${ICON.arrow}</a> <a class="btn btn-outline" href="https://wa.me/19414679063" target="_blank" rel="noopener">WhatsApp us</a></p>
+  <p class="muted">You can sign in later with ${r.lead_email} and your reservation code <strong>${r.code}</strong>.</p>
 </div></div></section>`;
   return page({ title: 'Booking confirmation — Global Trade Travel', noindex: true }, body);
 }
