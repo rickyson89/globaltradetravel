@@ -59,7 +59,7 @@ export function homePage(cards: TripCard[]): Response {
     <div class="kicker">Global Trade Travel • ${new Date().getUTCFullYear() + 1}</div>
     <h2>Explore Our China Business Trips</h2>
     <p class="sub">Unique opportunities to discover products, connect with suppliers, and expand your business internationally.</p>
-    <div class="grid3">${cards.slice(0, 3).map(card)}</div>
+    ${cards.length ? html`<div class="grid3">${cards.slice(0, 3).map(card)}</div>` : html`<p class="sub">New trips are being scheduled. <a href="mailto:business@globaltradetravel.com" style="color:#8a6420">Email us</a> to hear first when booking opens.</p>`}
     <a class="all" href="/trips/">Explore All Business Trips ${ICON.arrow}</a>
   </div>
 </section>
