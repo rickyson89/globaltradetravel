@@ -17,7 +17,9 @@ type AC = Context<AEnv>;
 const admin = new Hono<AEnv>();
 
 const MSG: Record<string, v.Flash> = {
-  saved: { ok: 'Saved.' }, trip_created: { ok: 'Trip created. Now add a package with its price.' }, pkg_saved: { ok: 'Package saved.' },
+  saved: { ok: 'Saved.' }, trip_created: { ok: 'Trip created. Now set the trip price.' }, pkg_saved: { ok: 'Price saved.' },
+  pkg_deleted: { ok: 'Price deleted.' }, pkg_hidden: { ok: 'Price deleted. It already had bookings, so those bookings keep it — it no longer shows anywhere else.' },
+  svc_removed: { ok: 'Service removed. Travelers can no longer add it to new bookings; existing bookings keep it.' },
   requested: { ok: 'Documents requested. The traveler was emailed.' }, requested_none: { ok: 'Everyone already has those documents requested.' },
   approved: { ok: 'Document approved.' }, rejected: { ok: 'The traveler was asked to upload it again.' }, withdrawn: { ok: 'Request withdrawn.' },
   visa: { ok: 'Visa status saved.' }, flight: { ok: 'Flight details saved.' }, note: { ok: 'Note added.' },
@@ -435,7 +437,7 @@ admin.post('/account', async (c) => {
 
 // ---------- trips & prices (admin) ----------
 admin.get('/trips', adminOnly, async (c) => {
-  const trips = (await c.env.DB.prepare(`SELECT t.*, (SELECT COUNT(*) FROM packages p WHERE p.trip_id=t.id AND p.active=1) AS pkgs,
+  const trips = (await c.env.DB.prepare(`SELECT t.*, (SELECT COUNT(*) FROM packages p WHERE p.trip_id=t.id AND p.active=1 AND p.deleted_at IS NULL) AS pkgs,
      (SELECT COALESCE(SUM(travelers_count),0) FROM reservations r WHERE r.trip_id=t.id AND r.status IN ('deposit_paid','paid_in_full') AND r.environment='live') AS booked FROM trips t ORDER BY sort, id`).all<any>()).results;
   return v.tripsAdmin(c.get('me'), trips, await counts(c), flash(c));
 });
@@ -497,6 +499,24 @@ admin.post('/trips/:id', adminOnly, async (c) => {
   await log(c, 'trip_updated', t.slug);
   return go(c, `/admin/trips/${id}`, 'saved');
 });
+admin.post('/trips/:id/packages/:pid/delete', adminOnly, async (c) => {
+  const tripId = Number(c.req.param('id')), pid = Number(c.req.param('pid'));
+  const p = await c.env.DB.prepare('SELECT * FROM packages WHERE id=? AND trip_id=? AND deleted_at IS NULL').bind(pid, tripId).first<db.Package>();
+  if (!p) return c.redirect(`/admin/trips/${tripId}`, 303);
+  const used = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM reservations WHERE package_id=?').bind(pid).first<{ n: number }>();
+  if (used?.n) await c.env.DB.prepare('UPDATE packages SET deleted_at=?, active=0 WHERE id=?').bind(now(), pid).run();
+  else await c.env.DB.prepare('DELETE FROM packages WHERE id=?').bind(pid).run();
+  await log(c, 'package_deleted', String(tripId), `${p.name} ${p.price_cents}${used?.n ? ' (hidden; has bookings)' : ''}`);
+  return go(c, `/admin/trips/${tripId}`, used?.n ? 'pkg_hidden' : 'pkg_deleted');
+});
+admin.post('/trips/:id/services/:kind/remove', adminOnly, async (c) => {
+  const tripId = Number(c.req.param('id')), kind = c.req.param('kind');
+  const col = kind === 'visa' ? 'visa_service_cents' : kind === 'flight' ? 'flight_cents' : null;
+  if (!col) return c.redirect(`/admin/trips/${tripId}`, 303);
+  await c.env.DB.prepare(`UPDATE trips SET ${col}=NULL, updated_at=? WHERE id=?`).bind(now(), tripId).run();
+  await log(c, 'service_removed', String(tripId), kind);
+  return go(c, `/admin/trips/${tripId}`, 'svc_removed');
+});
 admin.post('/trips/:id/packages/:pid?', adminOnly, async (c) => {
   const tripId = Number(c.req.param('id'));
   const pid = c.req.param('pid') ? Number(c.req.param('pid')) : null;
@@ -512,7 +532,7 @@ admin.post('/trips/:id/packages/:pid?', adminOnly, async (c) => {
   if (!Number.isInteger(dep) || dep < 1 || dep > 100) return back('Deposit % must be between 1 and 100.');
   if (cap !== null && (!Number.isInteger(cap) || cap < 0)) return back('Seats must be a whole number, or blank for unlimited.');
   const vals = [name, clean(f.description, 200) || null, price, discount, services, dep, cap, f.active === '1' ? 1 : 0];
-  if (pid) await c.env.DB.prepare('UPDATE packages SET name=?, description=?, price_cents=?, discount_cents=?, services_cents=?, deposit_pct=?, capacity=?, active=? WHERE id=? AND trip_id=?').bind(...vals, pid, tripId).run();
+  if (pid) await c.env.DB.prepare('UPDATE packages SET name=?, description=?, price_cents=?, discount_cents=?, services_cents=?, deposit_pct=?, capacity=?, active=? WHERE id=? AND trip_id=? AND deleted_at IS NULL').bind(...vals, pid, tripId).run();
   else await c.env.DB.prepare('INSERT INTO packages (name, description, price_cents, discount_cents, services_cents, deposit_pct, capacity, active, trip_id) VALUES (?,?,?,?,?,?,?,?,?)').bind(...vals, tripId).run();
   await log(c, pid ? 'package_updated' : 'package_created', String(tripId), `${name} ${price}`);
   return go(c, `/admin/trips/${tripId}`, 'pkg_saved');

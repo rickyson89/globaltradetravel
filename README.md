@@ -68,7 +68,7 @@ cp .dev.vars.example .dev.vars        # fill in values
 npx wrangler d1 migrations apply globaltradetravel --local
 node test/fake-services.mjs &          # fake Stripe + Resend on :8788
 npx wrangler dev                       # http://127.0.0.1:8787
-./test/reset.sh && node test/e2e.mjs && node test/e2e2.mjs && node test/e2e3.mjs && ./test/reset.sh && node test/e2e4.mjs   # 178 end-to-end checks
+./test/reset.sh && node test/e2e.mjs && node test/e2e2.mjs && node test/e2e3.mjs && ./test/reset.sh && node test/e2e4.mjs   # 191 end-to-end checks
                                        # (e2e3 needs `wrangler dev --test-scheduled`)
 ```
 

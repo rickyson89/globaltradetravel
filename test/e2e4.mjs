@@ -71,5 +71,24 @@ ok(h.includes('Ana') && !h.includes('>Ben') && h.includes('SEA › LAX › SFO')
 h = await (await fetch(B + `/admin/travelers?show=visa_service`, { headers: A })).text();
 ok(h.includes('Ana') && h.includes('Ben'), 'Travel Prep filter: paid visa services');
 
+// --- deleting prices and services
+r = await post(`/admin/trips/${fall}/packages`, { name: 'Private room', price: '5000', discount: '0', services: '0', deposit_pct: '25', capacity: '', active: '1' }, A);
+const extra = sql(`SELECT id FROM packages WHERE trip_id=${fall} AND name='Private room'`)[0].id;
+h = await (await fetch(B + `/admin/trips/${fall}`, { headers: A })).text();
+ok(h.includes(`/admin/trips/${fall}/packages/${extra}/delete`) && h.includes('Remove Visa Services'), 'editor has Delete and Remove buttons');
+r = await post(`/admin/trips/${fall}/packages/${extra}/delete`, {}, A); ok(r.status === 303 && r.headers.get('location').includes('pkg_deleted'), 'unused price deleted');
+ok(sql(`SELECT COUNT(*) n FROM packages WHERE id=${extra}`)[0].n === 0, 'unused price row gone');
+r = await post(`/admin/trips/${fall}/packages/${pkg}/delete`, {}, A); ok(r.status === 303 && r.headers.get('location').includes('pkg_hidden'), 'booked price hidden instead');
+const hidden = sql(`SELECT deleted_at, active FROM packages WHERE id=${pkg}`)[0]; ok(hidden.deleted_at && hidden.active === 0, 'booked price kept but marked deleted');
+h = await (await fetch(B + `/admin/trips/${fall}`, { headers: A })).text(); ok(!h.includes(`packages/${pkg}/delete`) && h.includes('Set the trip price'), 'deleted price no longer in editor');
+h = await (await fetch(B + '/trips/fall-canton-fair-2027/')).text(); ok(h.includes('announced soon') && !h.includes('Book This Trip'), 'trip page: no price, no Book button');
+ok((await fetch(B + '/book/fall-canton-fair-2027/', { redirect: 'manual' })).status === 302, 'booking closed with no price');
+h = await (await fetch(B + `/admin/reservations/${res.code}`, { headers: A })).text(); ok(h.includes('Standard') && h.includes('$10,945'), 'existing booking unaffected');
+r = await post(`/admin/trips/${fall}/packages/${pkg}`, { name: 'Revive', price: '1', discount: '0', services: '0', deposit_pct: '25', capacity: '', active: '1' }, A);
+ok(sql(`SELECT name FROM packages WHERE id=${pkg}`)[0].name === 'Standard', 'deleted price cannot be edited back');
+r = await post(`/admin/trips/${fall}/services/visa/remove`, {}, A); ok(r.status === 303, 'visa service removed');
+ok(sql(`SELECT visa_service_cents v FROM trips WHERE id=${fall}`)[0].v === null, 'visa price cleared');
+r = await post(`/admin/trips/${fall}/services/bogus/remove`, {}, A); ok(r.status === 303, 'unknown service ignored');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

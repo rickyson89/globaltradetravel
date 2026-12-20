@@ -395,7 +395,8 @@ ${[...pkgs, null].map((p) => html`
   <label class="f">Seats (blank = unlimited)<input type="number" name="capacity" min="0" value="${p?.capacity == null ? '' : String(p.capacity)}"></label></div>
   <label class="f">Description (optional)<input name="description" maxlength="200" value="${p?.description || ''}"></label>
   <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><label class="check"><input type="checkbox" name="active" value="1" ${!p || p.active ? raw('checked') : ''}> Bookable</label>
-  <button class="btn btn-navy" type="submit">${p ? 'Save price' : pkgs.length ? 'Add price option' : 'Save trip price'}</button></div>
+  <button class="btn btn-navy" type="submit">${p ? 'Save price' : pkgs.length ? 'Add price option' : 'Save trip price'}</button>
+  ${p ? html`<button class="btn btn-outline" type="submit" formaction="/admin/trips/${t.id}/packages/${p.id}/delete" formnovalidate onclick="return confirm('Delete the price “${p.name}”? Bookings already made keep their price.')" style="color:#8a1f11;border-color:#e3c2bb">Delete</button>` : ''}</div>
 </form>`)}</div>` : ''}
 <form method="post" action="${action}" class="card" style="display:flex;flex-direction:column;gap:14px">
   <h2>Trip details</h2>
@@ -419,8 +420,10 @@ ${[...pkgs, null].map((p) => html`
   <div style="border:1px solid #ece6da;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px">
     <strong style="color:#0b1d35">Additional services travelers can add</strong>
     <p class="muted" style="margin:0">Price per traveler. Leave blank if this trip doesn't offer it. Tax is added the same as the trip price. Changing a price never changes bookings already made.</p>
-    <div class="row2"><label class="f">Visa Services ($)<input name="visa_service" inputmode="decimal" value="${t?.visa_service_cents == null || Number.isNaN(t.visa_service_cents) ? '' : dollars(t.visa_service_cents)}" placeholder="Not offered"></label>
-    <label class="f">Flights — round trip ($)<input name="flight_price" inputmode="decimal" value="${t?.flight_cents == null || Number.isNaN(t.flight_cents) ? '' : dollars(t.flight_cents)}" placeholder="Not offered"></label></div>
+    <div class="row2"><div style="display:flex;flex-direction:column;gap:6px"><label class="f">Visa Services ($)<input name="visa_service" inputmode="decimal" value="${t?.visa_service_cents == null || Number.isNaN(t.visa_service_cents) ? '' : dollars(t.visa_service_cents)}" placeholder="Not offered"></label>
+      ${t?.id && t.visa_service_cents != null && !Number.isNaN(t.visa_service_cents) ? html`<div><button class="btn btn-outline mini" type="submit" formaction="/admin/trips/${t.id}/services/visa/remove" formnovalidate onclick="return confirm('Stop offering Visa Services on this trip?')" style="color:#8a1f11;border-color:#e3c2bb">Remove Visa Services</button></div>` : ''}</div>
+    <div style="display:flex;flex-direction:column;gap:6px"><label class="f">Flights — round trip ($)<input name="flight_price" inputmode="decimal" value="${t?.flight_cents == null || Number.isNaN(t.flight_cents) ? '' : dollars(t.flight_cents)}" placeholder="Not offered"></label>
+      ${t?.id && t.flight_cents != null && !Number.isNaN(t.flight_cents) ? html`<div><button class="btn btn-outline mini" type="submit" formaction="/admin/trips/${t.id}/services/flight/remove" formnovalidate onclick="return confirm('Stop offering Flights on this trip?')" style="color:#8a1f11;border-color:#e3c2bb">Remove Flights</button></div>` : ''}</div></div>
     <p class="muted" style="margin:0">Travelers who add Flights pick their top 3 departure airports: Miami/Fort Lauderdale, Orlando, Seattle, Houston, Dallas, Atlanta, New York City, San Francisco, Los Angeles.</p>
   </div>
   <label class="f" style="max-width:160px">Sort order<input type="number" name="sort" value="${String(t?.sort ?? 0)}"></label>

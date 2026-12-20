@@ -39,7 +39,7 @@ export const tripBySlug = (db: D1Database, slug: string) =>
   db.prepare("SELECT * FROM trips WHERE slug = ?").bind(slug).first<Trip>();
 
 export const packagesFor = (db: D1Database, tripId: number, activeOnly = true) =>
-  db.prepare(`SELECT * FROM packages WHERE trip_id = ? ${activeOnly ? 'AND active = 1' : ''} ORDER BY sort, price_cents, id`).bind(tripId).all<Package>().then((r) => r.results);
+  db.prepare(`SELECT * FROM packages WHERE trip_id = ? AND deleted_at IS NULL ${activeOnly ? 'AND active = 1' : ''} ORDER BY sort, price_cents, id`).bind(tripId).all<Package>().then((r) => r.results);
 
 /** Seats held: paid reservations plus unpaid ones started in the last hour (Stripe checkout lifetime). */
 export async function seatsTaken(db: D1Database, packageId: number): Promise<number> {
