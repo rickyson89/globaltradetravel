@@ -18,7 +18,8 @@ const admin = new Hono<AEnv>();
 
 const MSG: Record<string, v.Flash> = {
   saved: { ok: 'Saved.' }, trip_created: { ok: 'Trip created. Now set the trip price.' }, pkg_saved: { ok: 'Price saved.' },
-  pkg_deleted: { ok: 'Price deleted.' }, pkg_hidden: { ok: 'Price deleted. It already had bookings, so those bookings keep it — it no longer shows anywhere else.' },
+  pkg_deleted: { ok: 'Price deleted.' }, trip_deleted: { ok: 'Trip deleted.' },
+  trip_hidden: { ok: 'Trip deleted. It had bookings, so those reservations keep it — it no longer shows on the website or in this list.' }, pkg_hidden: { ok: 'Price deleted. It already had bookings, so those bookings keep it — it no longer shows anywhere else.' },
   svc_removed: { ok: 'Service removed. Travelers can no longer add it to new bookings; existing bookings keep it.' },
   requested: { ok: 'Documents requested. The traveler was emailed.' }, requested_none: { ok: 'Everyone already has those documents requested.' },
   approved: { ok: 'Document approved.' }, rejected: { ok: 'The traveler was asked to upload it again.' }, withdrawn: { ok: 'Request withdrawn.' },
@@ -321,7 +322,7 @@ admin.get('/travelers', async (c) => {
       (SELECT COUNT(*) FROM documents d WHERE d.traveler_id=tv.id AND d.status IN ('requested','rejected')) AS docs_needed
     FROM travelers tv JOIN reservations r ON r.id=tv.reservation_id JOIN trips t ON t.id=r.trip_id WHERE ${where.join(' AND ')}) x
     ${having[f.show] ? 'WHERE ' + having[f.show] : ''} ORDER BY COALESCE(start_date,'9999'), code, position LIMIT 1000`).bind(...args).all()).results;
-  const trips = (await c.env.DB.prepare('SELECT * FROM trips ORDER BY sort, id').all<db.Trip>()).results;
+  const trips = (await c.env.DB.prepare('SELECT * FROM trips WHERE deleted_at IS NULL ORDER BY sort, id').all<db.Trip>()).results;
   return v.travelersPage(c.get('me'), rows, trips, f, await counts(c), flash(c));
 });
 
@@ -438,7 +439,7 @@ admin.post('/account', async (c) => {
 // ---------- trips & prices (admin) ----------
 admin.get('/trips', adminOnly, async (c) => {
   const trips = (await c.env.DB.prepare(`SELECT t.*, (SELECT COUNT(*) FROM packages p WHERE p.trip_id=t.id AND p.active=1 AND p.deleted_at IS NULL) AS pkgs,
-     (SELECT COALESCE(SUM(travelers_count),0) FROM reservations r WHERE r.trip_id=t.id AND r.status IN ('deposit_paid','paid_in_full') AND r.environment='live') AS booked FROM trips t ORDER BY sort, id`).all<any>()).results;
+     (SELECT COALESCE(SUM(travelers_count),0) FROM reservations r WHERE r.trip_id=t.id AND r.status IN ('deposit_paid','paid_in_full') AND r.environment='live') AS booked FROM trips t WHERE t.deleted_at IS NULL ORDER BY sort, id`).all<any>()).results;
   return v.tripsAdmin(c.get('me'), trips, await counts(c), flash(c));
 });
 admin.get('/trips/new', adminOnly, async (c) => v.tripForm(c.get('me'), null, [], await counts(c), undefined));
@@ -482,7 +483,7 @@ admin.post('/trips/new', adminOnly, async (c) => {
   }
 });
 admin.get('/trips/:id', adminOnly, async (c) => {
-  const trip = await c.env.DB.prepare('SELECT * FROM trips WHERE id=?').bind(Number(c.req.param('id'))).first<db.Trip>();
+  const trip = await c.env.DB.prepare('SELECT * FROM trips WHERE id=? AND deleted_at IS NULL').bind(Number(c.req.param('id'))).first<db.Trip>();
   if (!trip) return c.redirect('/admin/trips', 302);
   return v.tripForm(c.get('me'), trip, await db.packagesFor(c.env.DB, trip.id, false), await counts(c), flash(c));
 });
@@ -498,6 +499,21 @@ admin.post('/trips/:id', adminOnly, async (c) => {
   }
   await log(c, 'trip_updated', t.slug);
   return go(c, `/admin/trips/${id}`, 'saved');
+});
+admin.post('/trips/:id/delete', adminOnly, async (c) => {
+  const id = Number(c.req.param('id'));
+  const trip = await c.env.DB.prepare('SELECT * FROM trips WHERE id=? AND deleted_at IS NULL').bind(id).first<db.Trip>();
+  if (!trip) return c.redirect('/admin/trips', 303);
+  const used = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM reservations WHERE trip_id=?').bind(id).first<{ n: number }>();
+  if (used?.n) {
+    // Bookings point to this trip: keep it for their records, hide it everywhere else, and free its web address.
+    await c.env.DB.prepare("UPDATE trips SET deleted_at=?, status='draft', slug=slug || '-deleted-' || id, updated_at=? WHERE id=?").bind(now(), now(), id).run();
+    await c.env.DB.prepare('UPDATE packages SET deleted_at=COALESCE(deleted_at, ?), active=0 WHERE trip_id=?').bind(now(), id).run();
+  } else {
+    await c.env.DB.batch([c.env.DB.prepare('DELETE FROM packages WHERE trip_id=?').bind(id), c.env.DB.prepare('DELETE FROM trips WHERE id=?').bind(id)]);
+  }
+  await log(c, 'trip_deleted', trip.slug, used?.n ? `hidden; ${used.n} booking(s) kept` : 'removed');
+  return go(c, '/admin/trips', used?.n ? 'trip_hidden' : 'trip_deleted');
 });
 admin.post('/trips/:id/packages/:pid/delete', adminOnly, async (c) => {
   const tripId = Number(c.req.param('id')), pid = Number(c.req.param('pid'));

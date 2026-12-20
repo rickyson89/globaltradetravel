@@ -366,8 +366,10 @@ ${first ? '' : html`<label class="f">Current password<input type="password" name
 export function tripsAdmin(me: Me, trips: (Trip & { pkgs: number; booked: number })[], counts: Counts, flash: Flash): Response {
   return shell(me, 'trips', 'Trips', html`<div class="bar"><h1>Trips &amp; prices</h1><a class="btn btn-gold" href="/admin/trips/new">Add a trip</a></div>
 <div class="tbl-box"><table class="tbl"><thead><tr><th>Trip</th><th>Dates</th><th>Status</th><th>Price</th><th class="num">Travelers booked</th><th></th></tr></thead><tbody>
+${trips.length ? '' : html`<tr><td colspan="6" class="muted">No trips yet. Click <strong>Add a trip</strong> to create one.</td></tr>`}
 ${trips.map((t) => html`<tr><td><strong>${t.title}</strong><br><span class="muted">/trips/${t.slug}/</span></td><td>${dateRange(t.start_date, t.end_date) || html`<span style="color:#8a1f11">not set</span>`}</td><td>${st(t.status === 'published' ? 'paid_in_full' : t.status === 'closed' ? 'cancelled' : 'pending_payment', t.status)}</td><td>${t.pkgs ? (t.pkgs === 1 ? 'Set' : `${t.pkgs} options`) : html`<span style="color:#8a1f11">Not set</span>`}</td><td class="num">${t.booked}</td>
-<td>${link(`/admin/trips/${t.id}`, 'Edit')} · <a href="/admin/travelers?trip=${t.id}" style="color:#8a6420">Travelers</a> · <a href="/trips/${t.slug}/" target="_blank" style="color:#8a6420">View</a></td></tr>`)}</tbody></table></div>
+<td>${link(`/admin/trips/${t.id}`, 'Edit')} · <a href="/admin/travelers?trip=${t.id}" style="color:#8a6420">Travelers</a> · <a href="/trips/${t.slug}/" target="_blank" style="color:#8a6420">View</a>
+<form method="post" action="/admin/trips/${t.id}/delete" class="inline" style="display:inline" onsubmit="return confirm('Delete the trip “${t.title}” and its prices? This can\u2019t be undone.${t.booked ? ' Its bookings are kept.' : ''}')"> · <button type="submit" style="background:none;border:0;padding:0;font:inherit;color:#8a1f11;cursor:pointer;text-decoration:underline">Delete</button></form></td></tr>`)}</tbody></table></div>
 <p class="muted">Booking opens when a trip is <strong>published</strong> and has a price set.</p>`, flash, counts);
 }
 
@@ -379,7 +381,8 @@ export function tripForm(me: Me, t: Partial<Trip> | null, pkgs: Package[], count
   const action = t?.id ? `/admin/trips/${t.id}` : '/admin/trips/new';
   return shell(me, 'trips', t?.id ? `Edit ${v('title')}` : 'New trip', html`
 <p style="margin:0 0 6px"><a href="/admin/trips" style="color:#8a6420">← Trips</a></p>
-<div class="bar"><h1>${t?.id ? v('title') : 'New trip'}</h1>${t?.id && t.slug ? html`<a class="btn btn-outline mini" href="/trips/${t.slug}/" target="_blank">View on website ↗</a>` : ''}</div>
+<div class="bar"><h1>${t?.id ? v('title') : 'New trip'}</h1>${t?.id && t.slug ? html`<div class="inline"><a class="btn btn-outline mini" href="/trips/${t.slug}/" target="_blank">View on website ↗</a>
+  <form method="post" action="/admin/trips/${t.id}/delete" class="inline" onsubmit="return confirm('Delete this trip and its prices? This can\u2019t be undone. Any bookings are kept.')"><button class="btn btn-outline mini" type="submit" style="color:#8a1f11;border-color:#e3c2bb">Delete trip</button></form></div>` : ''}</div>
 ${t?.id ? html`
 <div class="card" style="margin-bottom:18px"><h2>Trip price</h2>
 <p class="muted">Prices are per traveler. Tax is added at checkout. Changing a price never changes bookings already made.

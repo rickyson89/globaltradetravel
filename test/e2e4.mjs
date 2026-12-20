@@ -90,5 +90,20 @@ r = await post(`/admin/trips/${fall}/services/visa/remove`, {}, A); ok(r.status 
 ok(sql(`SELECT visa_service_cents v FROM trips WHERE id=${fall}`)[0].v === null, 'visa price cleared');
 r = await post(`/admin/trips/${fall}/services/bogus/remove`, {}, A); ok(r.status === 303, 'unknown service ignored');
 
+// --- deleting trips
+const summer = sql("SELECT id FROM trips WHERE slug='summer-business-trip-2027'")[0].id;
+await post(`/admin/trips/${summer}/packages`, { name: 'Standard', price: '3000', discount: '0', services: '0', deposit_pct: '25', capacity: '', active: '1' }, A);
+h = await (await fetch(B + '/admin/trips', { headers: A })).text(); ok(h.includes(`/admin/trips/${summer}/delete`), 'trip list has Delete');
+r = await post(`/admin/trips/${summer}/delete`, {}, A); ok(r.status === 303 && r.headers.get('location').includes('trip_deleted'), 'unbooked trip deleted');
+ok(sql(`SELECT COUNT(*) n FROM trips WHERE id=${summer}`)[0].n === 0 && sql(`SELECT COUNT(*) n FROM packages WHERE trip_id=${summer}`)[0].n === 0, 'trip and its prices removed');
+ok((await fetch(B + '/trips/summer-business-trip-2027/')).status === 404, 'deleted trip page 404');
+r = await post(`/admin/trips/${fall}/delete`, {}, A); ok(r.status === 303 && r.headers.get('location').includes('trip_hidden'), 'booked trip hidden instead');
+const ft = sql(`SELECT * FROM trips WHERE id=${fall}`)[0]; ok(ft.deleted_at && ft.slug === `fall-canton-fair-2027-deleted-${fall}`, 'booked trip kept, web address freed');
+h = await (await fetch(B + '/admin/trips', { headers: A })).text(); ok(!h.includes('Fall Canton Fair') && !h.includes('Summer Business Trip'), 'deleted trips gone from list');
+h = await (await fetch(B + '/trips/')).text(); ok(!h.includes('Fall Canton Fair') && !h.includes('Summer Business Trip'), 'deleted trips gone from website');
+ok((await fetch(B + `/admin/trips/${fall}`, { headers: A, redirect: 'manual' })).status === 302, 'deleted trip editor redirects');
+h = await (await fetch(B + `/admin/reservations/${res.code}`, { headers: A })).text(); ok(h.includes('Fall Canton Fair') && h.includes('$10,945'), 'booking keeps its trip');
+r = await post('/admin/trips/new', { title: 'Fall Canton Fair 2027', slug: 'fall-canton-fair-2027', status: 'draft', sort: '0' }, A); ok(r.status === 303, 'new trip can reuse the old web address');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
