@@ -32,7 +32,9 @@ type C = Context<{ Bindings: Bindings }>;
 const app = new Hono<{ Bindings: Bindings }>();
 const taxBp = (e: Bindings) => { const n = Number(e.TAX_RATE_BP ?? 1000); return Number.isInteger(n) && n >= 0 && n <= 5000 ? n : 1000; };
 const stripe = (e: Bindings) => (e.STRIPE_SECRET_KEY ? new Stripe(e.STRIPE_SECRET_KEY, e.STRIPE_API_BASE) : null);
-const site = (c: C) => (c.env.SITE_URL || new URL(c.req.url).origin).replace(/\/$/, '');
+// Links (Stripe return pages, emails, sitemap) follow the address the site is being used on:
+// the workers.dev address now, globaltradetravel.com after the domain moves.
+const site = (c: C) => new URL(c.req.url).origin;
 
 // ---------- security headers ----------
 app.use('*', async (c, next) => {
