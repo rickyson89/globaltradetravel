@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { verifyWebhook } from './stripe';
-import { quote } from './pricing';
+import { quote, validAirports } from './pricing';
 import * as db from './db';
 import { homePage, tripsPage, tripDetailPage, textPage, notFound, type TripCard } from './views/public';
 import { bookPage, confirmationPage, cancelledCheckoutPage, type BookForm } from './views/book';
@@ -103,7 +103,12 @@ app.post('/book/:slug/', async (c) => {
   const form: BookForm = {
     package_id: String(f.package_id || ''), travelers: String(f.travelers || '1'), pay_option: f.pay_option === 'full' ? 'full' : 'deposit',
     email: clean(f.email, 120).toLowerCase(), phone: clean(f.phone, 40),
-    t: Array.from({ length: 9 }, (_, i) => ({ first_name: clean(f[`t${i}_first_name`], 60), last_name: clean(f[`t${i}_last_name`], 60), email: clean(f[`t${i}_email`], 120).toLowerCase(), phone: clean(f[`t${i}_phone`], 40) })),
+    t: Array.from({ length: 9 }, (_, i) => ({
+      first_name: clean(f[`t${i}_first_name`], 60), last_name: clean(f[`t${i}_last_name`], 60), email: clean(f[`t${i}_email`], 120).toLowerCase(), phone: clean(f[`t${i}_phone`], 40),
+      visa: b.trip.visa_service_cents != null && f[`t${i}_visa`] === '1',
+      flight: b.trip.flight_cents != null && f[`t${i}_flight`] === '1',
+      airports: [1, 2, 3].map((k) => clean(f[`t${i}_airport${k}`], 8).toUpperCase()).filter(Boolean),
+    })),
   };
   const fail = (msg: string, status = 400) => { const r = bookPage(b.trip, b.pkgs, taxBp(c.env), form, msg); return new Response(r.body, { status, headers: r.headers }); };
 
@@ -116,6 +121,8 @@ app.post('/book/:slug/', async (c) => {
   const travelers = form.t!.slice(0, n) as db.TravelerInput[];
   if (travelers.some((t) => !t.first_name || !t.last_name)) return fail('Please enter the first and last name of every traveler, as on their passport.');
   if (travelers.some((t) => t.email && !EMAIL_RE.test(t.email))) return fail('One of the traveler email addresses is not valid.');
+  const noAirports = travelers.findIndex((t) => t.flight && !validAirports(t.airports || []));
+  if (noAirports >= 0) return fail(`Please choose 3 different preferred airports for ${travelers[noAirports].first_name || 'traveler ' + (noAirports + 1)}'s flight.`);
   if (!EMAIL_RE.test(form.email!)) return fail('Please enter a valid email address.');
   if (form.phone!.replace(/\D/g, '').length < 7) return fail('Please enter a phone or WhatsApp number.');
   if (f.agree !== '1') return fail('Please agree to the Terms and the Cancellation Policy.');
@@ -123,7 +130,10 @@ app.post('/book/:slug/', async (c) => {
   const s = stripe(c.env);
   if (!s) return fail('Online payment is not available right now. Please contact us to book.', 503);
   const env = s.environment;
-  const q = quote(chosen.pkg, n, taxBp(c.env));
+  const q = quote(chosen.pkg, n, taxBp(c.env), {
+    visa_unit_cents: b.trip.visa_service_cents ?? 0, visa_count: travelers.filter((t) => t.visa).length,
+    flight_unit_cents: b.trip.flight_cents ?? 0, flight_count: travelers.filter((t) => t.flight).length,
+  });
   const lead = { name: `${travelers[0].first_name} ${travelers[0].last_name}`, email: form.email!, phone: form.phone };
   const res = await db.createReservation(c.env.DB, { trip: b.trip, pkg: chosen.pkg, quote: q, env, payOption: form.pay_option as 'deposit' | 'full', lead, travelers });
   const amount = form.pay_option === 'full' ? q.total_cents : q.deposit_cents;

@@ -1,6 +1,7 @@
 import { html, raw, Raw } from './html';
 import { page, ICON, dateRange, fmtDate } from './layout';
-import { money } from '../pricing';
+import { money, AIRPORTS } from '../pricing';
+import { json } from '../db';
 import { DOC_TYPES, DOC_STATUS, VISA_STATUS, FLIGHT_STATUS } from '../docs';
 import type { FinanceState } from '../finance';
 import type { Reservation, Trip, Traveler } from '../db';
@@ -95,8 +96,8 @@ export function reservationPage(p: PortalReservation): Response {
 <div class="card" id="t${t.id}">
   <h2 style="font-size:22px">${t.first_name} ${t.last_name}${t.position === 1 ? html` <span class="muted" style="font-size:14px">(lead traveler)</span>` : ''}</h2>
   <div class="two" style="margin-bottom:8px">
-    <div><div class="eyebrow">Visa</div><p style="margin:4px 0 0;font-weight:600;color:#0b1d35">${VISA_STATUS[t.visa_status] || t.visa_status}</p></div>
-    <div><div class="eyebrow">Flight</div><p style="margin:4px 0 0;font-weight:600;color:#0b1d35">${FLIGHT_STATUS[t.flight_status] || t.flight_status}</p>${t.flight_details ? html`<p class="muted" style="white-space:pre-line;margin:4px 0 0">${t.flight_details}</p>` : ''}</div>
+    <div><div class="eyebrow">Visa</div><p style="margin:4px 0 0;font-weight:600;color:#0b1d35">${VISA_STATUS[t.visa_status] || t.visa_status}</p>${t.addon_visa ? html`<p class="muted" style="margin:4px 0 0">Visa Services included — our team handles your application.</p>` : ''}</div>
+    <div><div class="eyebrow">Flight</div><p style="margin:4px 0 0;font-weight:600;color:#0b1d35">${FLIGHT_STATUS[t.flight_status] || t.flight_status}</p>${t.flight_details ? html`<p class="muted" style="white-space:pre-line;margin:4px 0 0">${t.flight_details}</p>` : ''}${t.addon_flight && !t.flight_details ? html`<p class="muted" style="margin:4px 0 0">Flight included. Your preferred airports: ${json<string[]>(t.airports, []).map((c, i) => `${i + 1}. ${AIRPORTS[c] || c}`).join(', ')}</p>` : ''}</div>
   </div>
   <h3 style="margin:18px 0 8px;color:#0b1d35;font-size:17px">Travel documents</h3>
   ${t.docs.length ? html`<div style="display:flex;flex-direction:column;gap:10px">${t.docs.map((d) => html`
@@ -150,6 +151,8 @@ ${flashBox(p.flash)}
     <div class="sumrow"><span>Dates</span><span>${trip.start_date ? dateRange(trip.start_date, trip.end_date) : 'To be announced'}</span></div>
     <div class="sumrow"><span>Package</span><span>${p.pkgName}</span></div>
     <div class="sumrow"><span>Travelers</span><span>${r.travelers_count}</span></div>
+    ${r.visa_count ? html`<div class="sumrow"><span>Visa Services × ${r.visa_count}</span><span>${money(r.visa_unit_cents * r.visa_count)}</span></div>` : ''}
+    ${r.flight_count ? html`<div class="sumrow"><span>Flights × ${r.flight_count}</span><span>${money(r.flight_unit_cents * r.flight_count)}</span></div>` : ''}
     <div class="sumrow total"><span>Trip total</span><span>${money(r.total_cents)}</span></div>
     ${f.finance_charge_cents ? html`<div class="sumrow"><span>Finance charge (5%)</span><span>${money(f.finance_charge_cents)}</span></div>` : ''}
     <div class="sumrow"><span>Paid</span><span>${money(r.paid_cents)}</span></div>

@@ -1,6 +1,6 @@
 import { html, raw, Raw } from './html';
 import { json, type Trip, type Package, type Reservation, type Traveler } from '../db';
-import { money } from '../pricing';
+import { money, AIRPORTS } from '../pricing';
 import { dateRange, fmtDate } from './layout';
 import { DOC_TYPES, DOC_STATUS_STAFF, VISA_STATUS, FLIGHT_STATUS, STANDARD_DOCS } from '../docs';
 import type { FinanceState } from '../finance';
@@ -149,6 +149,13 @@ export interface ResData {
   r: Reservation; trip: Trip; pkg: Package | null; f: FinanceState; travelers: (Traveler & { docs: any[] })[];
   payments: any[]; refunds: any[]; notes: any[]; audit: any[];
 }
+/** "Paid add-ons: Visa Services · Flights from 1. Seattle 2. … 3. …" — empty when none. */
+export function addonLine(t: Traveler) {
+  if (!t.addon_visa && !t.addon_flight) return '';
+  const ap = json<string[]>(t.airports, []);
+  return html`<div style="font-size:14px;background:#faf6ec;border-radius:8px;padding:8px 12px"><strong style="color:#6b4c14">Paid add-ons:</strong>
+    ${t.addon_visa ? html`Visa Services` : ''}${t.addon_visa && t.addon_flight ? ' · ' : ''}${t.addon_flight ? html`Flights — preferred airports: ${ap.map((c, i) => `${i + 1}. ${AIRPORTS[c] || c}`).join('  ')}` : ''}</div>`;
+}
 export function reservationDetail(me: Me, d: ResData, flash: Flash, counts: Counts): Response {
   const { r, trip, f } = d;
   const admin = me.role === 'admin';
@@ -163,6 +170,7 @@ export function reservationDetail(me: Me, d: ResData, flash: Flash, counts: Coun
     <strong style="font-size:17px;color:#0b1d35">${t.position}. ${t.first_name} ${t.last_name}</strong>
     <span class="muted">${t.email || ''} ${t.phone || ''}</span>
   </div>
+  ${addonLine(t)}
   <div class="grid2" style="gap:12px">
     <form method="post" action="${base}/travelers/${t.id}/visa" class="inline" style="flex-wrap:wrap"><span class="muted" style="width:52px">Visa</span>${sel('visa_status', VISA_STATUS, t.visa_status)}
       <label class="check" style="font-size:13px"><input type="checkbox" name="notify" value="1" checked> email traveler</label><button class="btn btn-outline mini" type="submit">Save</button></form>
@@ -211,7 +219,10 @@ export function reservationDetail(me: Me, d: ResData, flash: Flash, counts: Coun
     <div class="sumrow"><span>Traveler signs in with</span><span class="muted">${r.lead_email} + ${r.code}</span></div>
   </div>
   <div class="card"><h2>Money</h2>
-    <div class="sumrow"><span>(${money(r.unit_price_cents)} − ${money(r.unit_discount_cents)} + ${money(r.unit_services_cents)}) × ${r.travelers_count}</span><span>${money(r.subtotal_cents)}</span></div>
+    <div class="sumrow"><span>Trip: (${money(r.unit_price_cents)} − ${money(r.unit_discount_cents)} + ${money(r.unit_services_cents)}) × ${r.travelers_count}</span><span>${money(r.subtotal_cents - r.addons_cents)}</span></div>
+    ${r.visa_count ? html`<div class="sumrow"><span>Visa Services: ${money(r.visa_unit_cents)} × ${r.visa_count}</span><span>${money(r.visa_unit_cents * r.visa_count)}</span></div>` : ''}
+    ${r.flight_count ? html`<div class="sumrow"><span>Flights: ${money(r.flight_unit_cents)} × ${r.flight_count}</span><span>${money(r.flight_unit_cents * r.flight_count)}</span></div>` : ''}
+    ${r.addons_cents ? html`<div class="sumrow"><span>Subtotal</span><span>${money(r.subtotal_cents)}</span></div>` : ''}
     <div class="sumrow"><span>Tax (${r.tax_rate_bp / 100}%)</span><span>${money(r.tax_cents)}</span></div>
     <div class="sumrow"><span>Trip total</span><span>${money(r.total_cents)}</span></div>
     ${r.finance_charge_cents ? html`<div class="sumrow"><span>Finance charge (5%, ${(r.finance_assessed_at || '').slice(0, 10)})</span><span>${money(r.finance_charge_cents)}</span></div>` : ''}
@@ -271,7 +282,7 @@ ${trip ? html`<form method="post" action="/admin/travelers/request-standard" cla
 <form method="get" class="card" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;align-items:flex-end;padding:16px 18px">
 <label class="f" style="flex:1 1 220px">Search<input name="q" value="${f.q}" placeholder="Name or reservation code"></label>
 <label class="f">Trip${sel('trip', { '': 'All trips', ...Object.fromEntries(trips.map((t) => [String(t.id), t.title])) }, f.trip, '')}</label>
-<label class="f">Show${sel('show', { '': 'Everyone confirmed', review: 'Documents to review', missing: 'Documents still needed', visa: 'Visa not approved', flight: 'Flight not booked', emergency: 'No emergency contact' }, f.show, '')}</label>
+<label class="f">Show${sel('show', { '': 'Everyone confirmed', review: 'Documents to review', missing: 'Documents still needed', visa: 'Visa not approved', flight: 'Flight not booked', visa_service: 'Paid Visa Services', flight_service: 'Paid Flights — still to book', emergency: 'No emergency contact' }, f.show, '')}</label>
 <button class="btn btn-navy" type="submit">Filter</button></form>
 <div class="tbl-box"><table class="tbl"><thead><tr><th>Traveler</th><th>Reservation</th><th>Trip</th><th>Documents</th><th>Visa</th><th>Flight</th><th>Emergency contact</th></tr></thead><tbody>
 ${rows.length ? rows.map((x) => html`<tr>
@@ -279,8 +290,8 @@ ${rows.length ? rows.map((x) => html`<tr>
 <td>${link(`/admin/reservations/${x.code}#t${x.id}`, x.code)}${envTag(x.environment)}</td>
 <td>${x.trip_title}</td>
 <td>${x.docs_total ? html`${x.docs_approved}/${x.docs_total} approved${x.docs_review ? html` · <span class="st deposit_paid">${x.docs_review} to review</span>` : ''}${x.docs_needed ? html` · <span class="muted">${x.docs_needed} waiting</span>` : ''}` : html`<span class="muted">none requested</span>`}</td>
-<td>${st(x.visa_status === 'approved' || x.visa_status === 'not_required' ? 'paid_in_full' : x.visa_status === 'denied' ? 'cancelled' : 'pending_payment', VISA_STATUS[x.visa_status])}</td>
-<td>${st(x.flight_status === 'booked' || x.flight_status === 'own' ? 'paid_in_full' : 'pending_payment', FLIGHT_STATUS[x.flight_status])}</td>
+<td>${st(x.visa_status === 'approved' || x.visa_status === 'not_required' ? 'paid_in_full' : x.visa_status === 'denied' ? 'cancelled' : 'pending_payment', VISA_STATUS[x.visa_status])}${x.addon_visa ? html`<br><span class="muted" style="font-size:12px">Paid Visa Services</span>` : ''}</td>
+<td>${st(x.flight_status === 'booked' || x.flight_status === 'own' ? 'paid_in_full' : 'pending_payment', FLIGHT_STATUS[x.flight_status])}${x.addon_flight ? html`<br><span class="muted" style="font-size:12px">Paid Flights: ${json<string[]>(x.airports, []).join(' › ')}</span>` : ''}</td>
 <td>${x.emergency_name ? 'Yes' : html`<span style="color:#8a1f11">Missing</span>`}</td></tr>`) : html`<tr><td colspan="7" class="muted">No travelers match.</td></tr>`}
 </tbody></table></div>`, flash, counts);
 }
@@ -354,10 +365,10 @@ ${first ? '' : html`<label class="f">Current password<input type="password" name
 // ---------- trips ----------
 export function tripsAdmin(me: Me, trips: (Trip & { pkgs: number; booked: number })[], counts: Counts, flash: Flash): Response {
   return shell(me, 'trips', 'Trips', html`<div class="bar"><h1>Trips &amp; prices</h1><a class="btn btn-gold" href="/admin/trips/new">Add a trip</a></div>
-<div class="tbl-box"><table class="tbl"><thead><tr><th>Trip</th><th>Dates</th><th>Status</th><th class="num">Packages</th><th class="num">Travelers booked</th><th></th></tr></thead><tbody>
-${trips.map((t) => html`<tr><td><strong>${t.title}</strong><br><span class="muted">/trips/${t.slug}/</span></td><td>${dateRange(t.start_date, t.end_date) || html`<span style="color:#8a1f11">not set</span>`}</td><td>${st(t.status === 'published' ? 'paid_in_full' : t.status === 'closed' ? 'cancelled' : 'pending_payment', t.status)}</td><td class="num">${t.pkgs || html`<span style="color:#8a1f11">0</span>`}</td><td class="num">${t.booked}</td>
+<div class="tbl-box"><table class="tbl"><thead><tr><th>Trip</th><th>Dates</th><th>Status</th><th>Price</th><th class="num">Travelers booked</th><th></th></tr></thead><tbody>
+${trips.map((t) => html`<tr><td><strong>${t.title}</strong><br><span class="muted">/trips/${t.slug}/</span></td><td>${dateRange(t.start_date, t.end_date) || html`<span style="color:#8a1f11">not set</span>`}</td><td>${st(t.status === 'published' ? 'paid_in_full' : t.status === 'closed' ? 'cancelled' : 'pending_payment', t.status)}</td><td>${t.pkgs ? (t.pkgs === 1 ? 'Set' : `${t.pkgs} options`) : html`<span style="color:#8a1f11">Not set</span>`}</td><td class="num">${t.booked}</td>
 <td>${link(`/admin/trips/${t.id}`, 'Edit')} · <a href="/admin/travelers?trip=${t.id}" style="color:#8a6420">Travelers</a> · <a href="/trips/${t.slug}/" target="_blank" style="color:#8a6420">View</a></td></tr>`)}</tbody></table></div>
-<p class="muted">Booking opens when a trip is <strong>published</strong> and has at least one bookable package.</p>`, flash, counts);
+<p class="muted">Booking opens when a trip is <strong>published</strong> and has a price set.</p>`, flash, counts);
 }
 
 export function tripForm(me: Me, t: Partial<Trip> | null, pkgs: Package[], counts: Counts, flash: Flash): Response {
@@ -370,12 +381,13 @@ export function tripForm(me: Me, t: Partial<Trip> | null, pkgs: Package[], count
 <p style="margin:0 0 6px"><a href="/admin/trips" style="color:#8a6420">← Trips</a></p>
 <div class="bar"><h1>${t?.id ? v('title') : 'New trip'}</h1>${t?.id && t.slug ? html`<a class="btn btn-outline mini" href="/trips/${t.slug}/" target="_blank">View on website ↗</a>` : ''}</div>
 ${t?.id ? html`
-<div class="card" style="margin-bottom:18px"><h2>Packages and prices</h2>
-<p class="muted">Prices are per traveler. Tax is added at checkout. Changing a price never changes bookings already made.</p>
+<div class="card" style="margin-bottom:18px"><h2>Trip price</h2>
+<p class="muted">Prices are per traveler. Tax is added at checkout. Changing a price never changes bookings already made.
+Most trips need just <strong>one</strong> price — travelers then see the price without having to choose. Add more only if you sell different options (for example a shared room and a private room).</p>
 ${[...pkgs, null].map((p) => html`
 <form method="post" action="/admin/trips/${t.id}/packages${p ? '/' + p.id : ''}" style="display:flex;flex-direction:column;gap:12px;border:1px solid #ece6da;border-radius:12px;padding:16px;margin-bottom:12px">
-  <strong style="color:#0b1d35">${p ? p.name : '+ Add a package'}</strong>
-  <div class="row3"><label class="f">Name<input name="name" required maxlength="80" value="${p?.name || ''}" placeholder="Standard (shared room)"></label>
+  <strong style="color:#0b1d35">${p ? p.name : pkgs.length ? '+ Add another price option' : 'Set the trip price'}</strong>
+  <div class="row3"><label class="f">Name<input name="name" required maxlength="80" value="${p?.name || (pkgs.length ? '' : 'Standard')}" placeholder="Standard (shared room)"></label>
   <label class="f">Price ($)<input name="price" required inputmode="decimal" value="${p ? dollars(p.price_cents) : ''}"></label>
   <label class="f">Discount ($)<input name="discount" inputmode="decimal" value="${p ? dollars(p.discount_cents) : '0'}"></label></div>
   <div class="row3"><label class="f">Services ($)<input name="services" inputmode="decimal" value="${p ? dollars(p.services_cents) : '0'}"></label>
@@ -383,7 +395,7 @@ ${[...pkgs, null].map((p) => html`
   <label class="f">Seats (blank = unlimited)<input type="number" name="capacity" min="0" value="${p?.capacity == null ? '' : String(p.capacity)}"></label></div>
   <label class="f">Description (optional)<input name="description" maxlength="200" value="${p?.description || ''}"></label>
   <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><label class="check"><input type="checkbox" name="active" value="1" ${!p || p.active ? raw('checked') : ''}> Bookable</label>
-  <button class="btn btn-navy" type="submit">${p ? 'Save package' : 'Add package'}</button></div>
+  <button class="btn btn-navy" type="submit">${p ? 'Save price' : pkgs.length ? 'Add price option' : 'Save trip price'}</button></div>
 </form>`)}</div>` : ''}
 <form method="post" action="${action}" class="card" style="display:flex;flex-direction:column;gap:14px">
   <h2>Trip details</h2>
@@ -404,6 +416,13 @@ ${[...pkgs, null].map((p) => html`
   <div class="row2"><label class="f">Hotel<textarea name="hotel" rows="3">${v('hotel')}</textarea></label>
   <label class="f">Transportation<textarea name="transportation" rows="3">${v('transportation')}</textarea></label></div>
   <label class="f">Trip policies (optional)<textarea name="policies" rows="3">${v('policies')}</textarea></label>
+  <div style="border:1px solid #ece6da;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px">
+    <strong style="color:#0b1d35">Additional services travelers can add</strong>
+    <p class="muted" style="margin:0">Price per traveler. Leave blank if this trip doesn't offer it. Tax is added the same as the trip price. Changing a price never changes bookings already made.</p>
+    <div class="row2"><label class="f">Visa Services ($)<input name="visa_service" inputmode="decimal" value="${t?.visa_service_cents == null || Number.isNaN(t.visa_service_cents) ? '' : dollars(t.visa_service_cents)}" placeholder="Not offered"></label>
+    <label class="f">Flights — round trip ($)<input name="flight_price" inputmode="decimal" value="${t?.flight_cents == null || Number.isNaN(t.flight_cents) ? '' : dollars(t.flight_cents)}" placeholder="Not offered"></label></div>
+    <p class="muted" style="margin:0">Travelers who add Flights pick their top 3 departure airports: Miami/Fort Lauderdale, Orlando, Seattle, Houston, Dallas, Atlanta, New York City, San Francisco, Los Angeles.</p>
+  </div>
   <label class="f" style="max-width:160px">Sort order<input type="number" name="sort" value="${String(t?.sort ?? 0)}"></label>
   <div><button class="btn btn-navy" type="submit">Save trip</button></div>
 </form>`, flash, counts);

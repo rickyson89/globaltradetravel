@@ -6,6 +6,7 @@ export interface Trip {
   overview: string | null; itinerary: string | null; included: string | null; excluded: string | null;
   hotel: string | null; transportation: string | null; policies: string | null; image: string | null;
   status: 'draft' | 'published' | 'closed'; sort: number;
+  visa_service_cents: number | null; flight_cents: number | null;
 }
 export interface Package {
   id: number; trip_id: number; name: string; description: string | null; price_cents: number;
@@ -18,10 +19,12 @@ export interface Reservation {
   tax_rate_bp: number; tax_cents: number; total_cents: number; deposit_pct: number; deposit_cents: number;
   paid_cents: number; created_at: string; deposit_paid_at: string | null; finance_charge_cents: number;
   finance_assessed_at: string | null; cancelled_at: string | null; notes: string | null; refunded_cents: number;
+  visa_unit_cents: number; flight_unit_cents: number; visa_count: number; flight_count: number; addons_cents: number;
 }
 export interface Traveler {
   id: number; reservation_id: number; position: number; first_name: string; last_name: string; email: string | null; phone: string | null;
   visa_status: string; flight_status: string; flight_details: string | null; emergency_name: string | null; emergency_phone: string | null; emergency_relation: string | null;
+  addon_visa: number; addon_flight: number; airports: string | null;
 }
 
 export const installmentsPaid = (db: D1Database, reservationId: number) =>
@@ -52,7 +55,7 @@ export function newCode(): string {
   return 'GTT-' + [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
 }
 
-export interface TravelerInput { first_name: string; last_name: string; email?: string; phone?: string }
+export interface TravelerInput { first_name: string; last_name: string; email?: string; phone?: string; visa?: boolean; flight?: boolean; airports?: string[] }
 
 export async function createReservation(db: D1Database, p: {
   trip: Trip; pkg: Package; quote: Quote; env: 'test' | 'live'; payOption: 'deposit' | 'full';
@@ -61,14 +64,16 @@ export async function createReservation(db: D1Database, p: {
   const code = newCode();
   const q = p.quote;
   const ins = await db.prepare(`INSERT INTO reservations (code, trip_id, package_id, environment, pay_option, lead_name, lead_email, lead_phone,
-      travelers_count, unit_price_cents, unit_discount_cents, unit_services_cents, subtotal_cents, tax_rate_bp, tax_cents, total_cents, deposit_pct, deposit_cents)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
+      travelers_count, unit_price_cents, unit_discount_cents, unit_services_cents, subtotal_cents, tax_rate_bp, tax_cents, total_cents, deposit_pct, deposit_cents,
+      visa_unit_cents, flight_unit_cents, visa_count, flight_count, addons_cents)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
     .bind(code, p.trip.id, p.pkg.id, p.env, p.payOption, p.lead.name, p.lead.email, p.lead.phone || null, q.travelers,
-      q.unit_price_cents, q.unit_discount_cents, q.unit_services_cents, q.subtotal_cents, q.tax_rate_bp, q.tax_cents, q.total_cents, q.deposit_pct, q.deposit_cents)
+      q.unit_price_cents, q.unit_discount_cents, q.unit_services_cents, q.subtotal_cents, q.tax_rate_bp, q.tax_cents, q.total_cents, q.deposit_pct, q.deposit_cents,
+      q.visa_unit_cents, q.flight_unit_cents, q.visa_count, q.flight_count, q.addons_cents)
     .first<Reservation>();
   if (!ins) throw new Error('Could not create reservation');
-  await db.batch(p.travelers.map((t, i) => db.prepare('INSERT INTO travelers (reservation_id, position, first_name, last_name, email, phone) VALUES (?,?,?,?,?,?)')
-    .bind(ins.id, i + 1, t.first_name, t.last_name, t.email || null, t.phone || null)));
+  await db.batch(p.travelers.map((t, i) => db.prepare('INSERT INTO travelers (reservation_id, position, first_name, last_name, email, phone, addon_visa, addon_flight, airports) VALUES (?,?,?,?,?,?,?,?,?)')
+    .bind(ins.id, i + 1, t.first_name, t.last_name, t.email || null, t.phone || null, t.visa ? 1 : 0, t.flight ? 1 : 0, t.flight && t.airports ? JSON.stringify(t.airports) : null)));
   await log(db, 'system', 'reservation_created', code, `${q.travelers} traveler(s), total ${q.total_cents}`);
   return ins;
 }

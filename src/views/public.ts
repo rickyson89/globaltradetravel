@@ -171,7 +171,7 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
       <p>Cancellations are requested by email to <a href="mailto:refunds@globaltradetravel.com" style="color:#8a6420">refunds@globaltradetravel.com</a>. See the <a href="/cancellation-policy/" style="color:#8a6420">Cancellation Policy</a> and <a href="/terms/" style="color:#8a6420">Terms</a>.</p></div>
   </div>
   <aside class="card aside">
-    <h2 style="font-size:22px">Packages</h2>
+    <h2 style="font-size:22px">${pkgs.length === 1 ? 'Trip price' : 'Packages'}</h2>
     ${pkgs.length ? pkgs.map(({ pkg, left }) => {
       const q = quote(pkg, 1, taxBp);
       return html`<div class="pkg"><div><div class="nm">${pkg.name}</div>${pkg.description ? html`<div class="muted">${pkg.description}</div>` : ''}
@@ -179,6 +179,10 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
         <div class="pr">${pkg.discount_cents ? html`<s>${money(pkg.price_cents)}</s>` : ''}<b>${money(pkg.price_cents - Math.min(pkg.discount_cents, pkg.price_cents))}</b><div class="muted">per traveler</div></div></div>
         ${pkg.services_cents ? html`<div class="muted" style="margin:-4px 0 10px">+ ${money(pkg.services_cents)} services and ${taxBp / 100}% tax · deposit ${money(q.deposit_cents)}</div>` : html`<div class="muted" style="margin:-4px 0 10px">+ ${taxBp / 100}% tax · deposit ${money(q.deposit_cents)}</div>`}`;
     }) : html`<p class="muted">Pricing for this trip will be announced soon.</p>`}
+    ${trip.visa_service_cents != null || trip.flight_cents != null ? html`<div style="margin:6px 0 14px"><div class="eyebrow" style="margin-bottom:6px">Additional services</div>
+      ${trip.visa_service_cents != null ? html`<div class="sumrow"><span>Visa Services</span><span>${money(trip.visa_service_cents)} <span class="muted">/ traveler</span></span></div>` : ''}
+      ${trip.flight_cents != null ? html`<div class="sumrow"><span>Round-trip flight</span><span>${money(trip.flight_cents)} <span class="muted">/ traveler</span></span></div>` : ''}
+      <div class="muted" style="font-size:13px;margin-top:4px">Optional — add them when you book.</div></div>` : ''}
     <div class="due" style="font-size:14px;color:#c3cddb">Reserve with <strong>25% down</strong>. The balance can be paid in installments and is due 30 days before departure.</div>
     ${open ? html`<a class="btn btn-gold" style="width:100%;font-size:16px" href="/book/${trip.slug}/">Book This Trip ${ICON.arrow}</a>`
       : html`<a class="btn btn-navy" style="width:100%" href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Interested in ' + trip.title)}">${trip.status === 'closed' ? 'Booking closed — contact us' : 'Get notified when booking opens'}</a>`}

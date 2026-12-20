@@ -310,6 +310,7 @@ admin.get('/travelers', async (c) => {
   const having: Record<string, string> = {
     review: 'docs_review > 0', missing: 'docs_needed > 0', visa: "visa_status NOT IN ('approved','not_required')",
     flight: "flight_status NOT IN ('booked','own')", emergency: 'emergency_name IS NULL',
+    visa_service: 'addon_visa = 1', flight_service: "addon_flight = 1 AND flight_status <> 'booked'",
   };
   const rows = (await c.env.DB.prepare(`SELECT * FROM (SELECT tv.*, r.code, r.environment, t.title AS trip_title, t.start_date,
       (SELECT COUNT(*) FROM documents d WHERE d.traveler_id=tv.id) AS docs_total,
@@ -440,6 +441,8 @@ admin.get('/trips', adminOnly, async (c) => {
 });
 admin.get('/trips/new', adminOnly, async (c) => v.tripForm(c.get('me'), null, [], await counts(c), undefined));
 
+/** Blank = service not offered (null); otherwise a price in cents. Invalid input → NaN, caught by tripError. */
+const optPrice = (x: unknown): number | null => { const s = String(x ?? '').trim(); if (s === '') return null; const v = parseMoney(s); return v == null ? NaN : v; };
 function tripFields(f: Record<string, any>) {
   const lines = (s: unknown) => String(s ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   const itinerary = lines(f.itinerary).map((l) => { const [day, title, ...rest] = l.split('|').map((x) => x.trim()); return { day: day || '', title: title || '', body: rest.join(' | ') }; });
@@ -451,16 +454,18 @@ function tripFields(f: Record<string, any>) {
     hotel: String(f.hotel ?? '').trim() || null, transportation: String(f.transportation ?? '').trim() || null, policies: String(f.policies ?? '').trim() || null,
     image: clean(f.image, 120).replace(/[^A-Za-z0-9._-]/g, '') || null, status: ['draft', 'published', 'closed'].includes(String(f.status)) ? String(f.status) : 'draft',
     sort: Number.parseInt(String(f.sort), 10) || 0,
+    visa_service_cents: optPrice(f.visa_service), flight_cents: optPrice(f.flight_price),
   };
 }
 function tripError(t: ReturnType<typeof tripFields>): string | null {
   if (!t.title) return 'Please enter a title.';
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(t.slug)) return 'The web address may only use lowercase letters, numbers and dashes.';
   if (t.start_date && t.end_date && t.end_date < t.start_date) return 'The end date is before the start date.';
+  if (Number.isNaN(t.visa_service_cents) || Number.isNaN(t.flight_cents)) return 'Please enter additional service prices as amounts, for example 250 or 1,450.00 — or leave blank if not offered.';
   return null;
 }
-const TRIP_COLS = 'title, slug, season, location, start_date, end_date, summary, tags, overview, itinerary, included, excluded, hotel, transportation, policies, image, status, sort';
-const tripVals = (t: ReturnType<typeof tripFields>) => [t.title, t.slug, t.season, t.location, t.start_date, t.end_date, t.summary, t.tags, t.overview, t.itinerary, t.included, t.excluded, t.hotel, t.transportation, t.policies, t.image, t.status, t.sort];
+const TRIP_COLS = 'title, slug, season, location, start_date, end_date, summary, tags, overview, itinerary, included, excluded, hotel, transportation, policies, image, status, sort, visa_service_cents, flight_cents';
+const tripVals = (t: ReturnType<typeof tripFields>) => [t.title, t.slug, t.season, t.location, t.start_date, t.end_date, t.summary, t.tags, t.overview, t.itinerary, t.included, t.excluded, t.hotel, t.transportation, t.policies, t.image, t.status, t.sort, t.visa_service_cents, t.flight_cents];
 
 admin.post('/trips/new', adminOnly, async (c) => {
   const t = tripFields(await c.req.parseBody());
