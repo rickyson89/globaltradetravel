@@ -1,0 +1,109 @@
+import type { Quote } from './pricing';
+
+export interface Trip {
+  id: number; slug: string; title: string; season: string | null; location: string | null;
+  start_date: string | null; end_date: string | null; summary: string | null; tags: string | null;
+  overview: string | null; itinerary: string | null; included: string | null; excluded: string | null;
+  hotel: string | null; transportation: string | null; policies: string | null; image: string | null;
+  status: 'draft' | 'published' | 'closed'; sort: number;
+}
+export interface Package {
+  id: number; trip_id: number; name: string; description: string | null; price_cents: number;
+  discount_cents: number; services_cents: number; deposit_pct: number; capacity: number | null; active: number; sort: number;
+}
+export interface Reservation {
+  id: number; code: string; trip_id: number; package_id: number; status: string; environment: 'test' | 'live';
+  pay_option: 'deposit' | 'full'; lead_name: string; lead_email: string; lead_phone: string | null; travelers_count: number;
+  unit_price_cents: number; unit_discount_cents: number; unit_services_cents: number; subtotal_cents: number;
+  tax_rate_bp: number; tax_cents: number; total_cents: number; deposit_pct: number; deposit_cents: number;
+  paid_cents: number; created_at: string;
+}
+
+export const json = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
+
+export const tripsPublished = (db: D1Database) =>
+  db.prepare("SELECT * FROM trips WHERE status IN ('published','closed') ORDER BY sort, COALESCE(start_date,'9999'), id").all<Trip>().then((r) => r.results);
+
+export const tripBySlug = (db: D1Database, slug: string) =>
+  db.prepare("SELECT * FROM trips WHERE slug = ?").bind(slug).first<Trip>();
+
+export const packagesFor = (db: D1Database, tripId: number, activeOnly = true) =>
+  db.prepare(`SELECT * FROM packages WHERE trip_id = ? ${activeOnly ? 'AND active = 1' : ''} ORDER BY sort, price_cents, id`).bind(tripId).all<Package>().then((r) => r.results);
+
+/** Seats held: paid reservations plus unpaid ones started in the last hour (Stripe checkout lifetime). */
+export async function seatsTaken(db: D1Database, packageId: number): Promise<number> {
+  const r = await db.prepare(`SELECT COALESCE(SUM(travelers_count),0) AS n FROM reservations
+    WHERE package_id = ? AND (status IN ('deposit_paid','paid_in_full')
+      OR (status = 'pending_payment' AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ','now','-60 minutes')))`).bind(packageId).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+export function newCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return 'GTT-' + [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
+}
+
+export interface TravelerInput { first_name: string; last_name: string; email?: string; phone?: string }
+
+export async function createReservation(db: D1Database, p: {
+  trip: Trip; pkg: Package; quote: Quote; env: 'test' | 'live'; payOption: 'deposit' | 'full';
+  lead: { name: string; email: string; phone?: string }; travelers: TravelerInput[];
+}): Promise<Reservation> {
+  const code = newCode();
+  const q = p.quote;
+  const ins = await db.prepare(`INSERT INTO reservations (code, trip_id, package_id, environment, pay_option, lead_name, lead_email, lead_phone,
+      travelers_count, unit_price_cents, unit_discount_cents, unit_services_cents, subtotal_cents, tax_rate_bp, tax_cents, total_cents, deposit_pct, deposit_cents)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
+    .bind(code, p.trip.id, p.pkg.id, p.env, p.payOption, p.lead.name, p.lead.email, p.lead.phone || null, q.travelers,
+      q.unit_price_cents, q.unit_discount_cents, q.unit_services_cents, q.subtotal_cents, q.tax_rate_bp, q.tax_cents, q.total_cents, q.deposit_pct, q.deposit_cents)
+    .first<Reservation>();
+  if (!ins) throw new Error('Could not create reservation');
+  await db.batch(p.travelers.map((t, i) => db.prepare('INSERT INTO travelers (reservation_id, position, first_name, last_name, email, phone) VALUES (?,?,?,?,?,?)')
+    .bind(ins.id, i + 1, t.first_name, t.last_name, t.email || null, t.phone || null)));
+  await log(db, 'system', 'reservation_created', code, `${q.travelers} traveler(s), total ${q.total_cents}`);
+  return ins;
+}
+
+export const log = (db: D1Database, actor: string, action: string, ref: string | null, detail: string | null) =>
+  db.prepare('INSERT INTO audit_log (actor, action, ref, detail) VALUES (?,?,?,?)').bind(actor, action, ref, detail).run();
+
+/** Recalculates what has been paid from the payments table, so running it twice changes nothing. */
+export function recomputeStmt(db: D1Database, reservationId: number) {
+  return db.prepare(`UPDATE reservations SET
+      paid_cents = (SELECT COALESCE(SUM(amount_cents - refunded_cents),0) FROM payments WHERE reservation_id = ?1 AND status IN ('paid','partially_refunded','refunded')),
+      status = CASE
+        WHEN status = 'cancelled' THEN status
+        WHEN (SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE reservation_id = ?1 AND status IN ('paid','partially_refunded','refunded')) >= total_cents THEN 'paid_in_full'
+        WHEN (SELECT COALESCE(SUM(amount_cents),0) FROM payments WHERE reservation_id = ?1 AND status IN ('paid','partially_refunded','refunded')) >= deposit_cents THEN 'deposit_paid'
+        ELSE status END,
+      updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+    WHERE id = ?1`).bind(reservationId);
+}
+
+export interface SettleResult { ok: boolean; newlyPaid: boolean; reason?: string; reservation?: Reservation }
+
+/**
+ * Marks a Checkout Session as paid after checking it against what we created:
+ * same session id, same amount, USD, same environment, payment_status "paid".
+ * Safe to call any number of times (webhook retries, success page refresh).
+ */
+export async function settleSession(db: D1Database, session: any, env: 'test' | 'live'): Promise<SettleResult> {
+  const pay = await db.prepare('SELECT * FROM payments WHERE stripe_session_id = ?').bind(session.id).first<any>();
+  if (!pay) return { ok: false, newlyPaid: false, reason: 'unknown session' };
+  if (pay.environment !== env) return { ok: false, newlyPaid: false, reason: 'environment mismatch' };
+  if ((session.livemode ? 'live' : 'test') !== env) return { ok: false, newlyPaid: false, reason: 'livemode mismatch' };
+  if (session.payment_status !== 'paid') return { ok: false, newlyPaid: false, reason: 'not paid yet' };
+  if (Number(session.amount_total) !== pay.amount_cents || String(session.currency).toLowerCase() !== 'usd')
+    return { ok: false, newlyPaid: false, reason: 'amount mismatch' };
+  const pi = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id || null;
+  const [upd] = await db.batch([
+    db.prepare(`UPDATE payments SET status = 'paid', paid_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'), stripe_payment_intent = COALESCE(stripe_payment_intent, ?)
+      WHERE stripe_session_id = ? AND status IN ('pending','expired','failed')`).bind(pi, session.id),
+    recomputeStmt(db, pay.reservation_id),
+  ]);
+  const newlyPaid = (upd.meta?.changes ?? 0) > 0;
+  const reservation = await db.prepare('SELECT * FROM reservations WHERE id = ?').bind(pay.reservation_id).first<Reservation>();
+  if (newlyPaid) await log(db, 'stripe', 'payment_paid', reservation?.code ?? null, `${pay.kind} ${pay.amount_cents} ${session.id}`);
+  return { ok: true, newlyPaid, reservation: reservation ?? undefined };
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "globaltradetravel",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "observability": { "enabled": true },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "globaltradetravel", "database_id": "4a815706-a781-4506-94e2-71b2059b4e97", "migrations_dir": "migrations" }
+  ],
+  "vars": {
+    "SITE_URL": "https://globaltradetravel.com",
+    "TAX_RATE_BP": "1000",
+    "STAFF_EMAIL": "business@globaltradetravel.com",
+    "MAIL_FROM": "Global Trade Travel <bookings@globaltradetravel.com>",
+    "LEGACY_IMAGE_BASE": "https://globaltradetravel.com/wp-content/uploads/2026/11"
+  }
+  // Secrets (set with `npx wrangler secret put NAME`, never in this file):
+  //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ADMIN_PASSWORD, SESSION_SECRET, RESEND_API_KEY
+}
