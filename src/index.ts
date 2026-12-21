@@ -26,6 +26,13 @@ app.use('*', async (c, next) => {
   if (new URL(c.req.url).protocol === 'https:') h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 });
 
+// www → main address (keeps one canonical site for search engines and sign-in cookies).
+app.use('*', async (c, next) => {
+  const u = new URL(c.req.url);
+  if (u.hostname === 'www.globaltradetravel.com') { u.hostname = 'globaltradetravel.com'; return c.redirect(u.toString(), 301); }
+  await next();
+});
+
 // Same-origin check for every form POST except the Stripe webhook.
 app.use('*', async (c, next) => {
   if (c.req.method === 'POST' && !c.req.path.startsWith('/stripe/') && c.req.path !== '/_import-image') {
