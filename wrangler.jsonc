@@ -6,6 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "observability": { "enabled": true },
+  "workers_dev": true,
   "routes": [
     { "pattern": "globaltradetravel.com", "custom_domain": true },
     { "pattern": "www.globaltradetravel.com", "custom_domain": true }
