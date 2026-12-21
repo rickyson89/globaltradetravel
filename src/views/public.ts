@@ -1,13 +1,16 @@
 import { html, raw, Raw } from './html';
-import { page, ICON, img, dateRange, fmtDate } from './layout';
+import { page, ICON, img, dateRange, shortRange, fmtDate } from './layout';
 import { json, bookingWindowOpen, bookByDate, BOOKING_CLOSES_DAYS, type Trip, type Package } from '../db';
 import { money, quote } from '../pricing';
 
 export interface TripCard { trip: Trip; from: number | null; bookable: boolean }
 
+/** Gold date ribbon across the top-left of a trip photo (nothing when the trip has no dates yet). */
+const ribbon = (t: Trip) => t.start_date ? html`<span class="ribbon">${ICON.cal}<span>${shortRange(t.start_date, t.end_date)}</span></span>` : '';
+
 const card = (c: TripCard) => html`
 <a class="trip-card" href="/trips/${c.trip.slug}/">
-  <img src="${img(c.trip.image)}" alt="${c.trip.title}" loading="lazy">
+  <div class="photo"><img src="${img(c.trip.image)}" alt="${c.trip.title}" loading="lazy">${ribbon(c.trip)}</div>
   <div class="body">
     <div class="season">${c.trip.season || ''}</div>
     <h3>${c.trip.title}</h3>
@@ -158,7 +161,7 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
 </div></div></section>
 <section class="detail"><div class="wrap"><div class="cols">
   <div class="main">
-    <img class="cover" src="${img(trip.image)}" alt="${trip.title}">
+    <div class="photo cover-wrap"><img class="cover" src="${img(trip.image)}" alt="${trip.title}">${ribbon(trip)}</div>
     <div class="card"><h2>Overview</h2>${para(trip.overview || trip.summary)}</div>
     ${itinerary.length ? html`<div class="card"><h2>Itinerary</h2><div class="itin">${itinerary.map((d) => html`<div class="row"><div class="day">${d.day}</div><div><strong style="color:#0b1d35">${d.title}</strong>${d.body ? html`<div class="muted">${d.body}</div>` : ''}</div></div>`)}</div></div>` : ''}
     ${trip.hotel || trip.transportation ? html`<div class="card two">

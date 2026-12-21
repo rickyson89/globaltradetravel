@@ -76,7 +76,16 @@ h2.title{font-size:40px;line-height:1.15;margin:10px 0 0;color:#0b1d35}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;text-align:left}
 .trip-card{display:flex;flex-direction:column;background:#fff;border:1px solid #e3e3e3;border-radius:16px;overflow:hidden;color:inherit;transition:box-shadow .2s,transform .2s}
 .trip-card:hover{box-shadow:0 12px 30px rgba(0,0,0,.10);transform:translateY(-3px)}
-.trip-card img{width:100%;height:280px;object-fit:cover;background:#e6e0d4}
+.trip-card img{width:100%;height:280px;object-fit:cover;background:#e6e0d4;display:block}
+.photo{position:relative}
+.ribbon{position:absolute;top:18px;left:-6px;display:inline-flex;align-items:center;gap:7px;background:linear-gradient(135deg,#e2bf6c,#c89a3c);color:#0b1d35;font-weight:700;font-size:15px;letter-spacing:.01em;padding:8px 16px 8px 14px;border-radius:0 6px 6px 0;box-shadow:0 4px 12px rgba(0,0,0,.25);z-index:1}
+.ribbon::before{content:"";position:absolute;left:0;bottom:-6px;border-top:6px solid #8a6420;border-left:6px solid transparent}
+.ribbon svg{width:16px;height:16px;flex-shrink:0;stroke:#0b1d35}
+.trip-card{overflow:visible}
+.trip-card .photo{border-radius:16px 16px 0 0;overflow:visible}
+.trip-card .photo img{border-radius:16px 16px 0 0}
+.cover-wrap .ribbon{top:22px;font-size:17px;padding:10px 20px 10px 16px}
+@media (max-width:600px){.ribbon{font-size:14px;padding:7px 12px 7px 10px}.cover-wrap .ribbon{font-size:15px}}
 .trip-card .body{padding:22px 18px 20px;display:flex;flex-direction:column;flex-grow:1}
 .trip-card .season{font-size:14px;font-weight:600;color:#555;text-transform:uppercase;letter-spacing:.02em}
 .trip-card h3{font-size:24px;font-weight:600;color:#111;margin:14px 0 12px;line-height:1.2}

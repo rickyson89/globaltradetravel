@@ -32,7 +32,7 @@ ${o.canonical ? html`<link rel="canonical" href="${o.canonical}">` : ''}
 <meta property="og:title" content="${o.title}">
 <meta property="og:image" content="/images/gtt-banner-skyline.jpg">
 <link rel="icon" href="/images/favicon.png">
-<link rel="stylesheet" href="/css/site.css?v=4">
+<link rel="stylesheet" href="/css/site.css?v=5">
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -90,6 +90,17 @@ export function fmtDate(d: string | null | undefined): string {
   return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
+/** Compact range for the photo ribbon: "Apr 13–27, 2027", "Apr 29 – May 13, 2027", "Dec 28, 2027 – Jan 5, 2028". */
+export function shortRange(a: string | null, b: string | null): string {
+  if (!a) return '';
+  const p = (s: string) => { const d = new Date(s + 'T00:00:00Z'); return { y: d.getUTCFullYear(), m: d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }), d: d.getUTCDate() }; };
+  const x = p(a);
+  if (!b) return `${x.m} ${x.d}, ${x.y}`;
+  const y = p(b);
+  if (x.y !== y.y) return `${x.m} ${x.d}, ${x.y} – ${y.m} ${y.d}, ${y.y}`;
+  if (x.m !== y.m) return `${x.m} ${x.d} – ${y.m} ${y.d}, ${y.y}`;
+  return `${x.m} ${x.d}–${y.d}, ${y.y}`;
+}
 export function dateRange(a: string | null, b: string | null): string {
   if (!a) return '';
   return b ? `${fmtDate(a)} – ${fmtDate(b)}` : fmtDate(a);
