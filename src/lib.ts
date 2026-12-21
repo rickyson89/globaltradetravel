@@ -9,6 +9,7 @@ export interface Bindings {
   SITE_URL: string;
   TAX_RATE_BP?: string;
   LEGACY_IMAGE_BASE?: string;
+  IMPORT_TOKEN?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_API_BASE?: string;

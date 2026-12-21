@@ -5,6 +5,7 @@ import * as db from './db';
 import { homePage, tripsPage, tripDetailPage, textPage, notFound, type TripCard } from './views/public';
 import { bookPage, confirmationPage, cancelledCheckoutPage, type BookForm } from './views/book';
 import { travelerCookie } from './auth';
+import { sniff } from './docs';
 import { escape } from './views/html';
 import { cancellationPolicy, terms, privacy } from './policies';
 import { type Bindings, type Env, type C, taxBp, stripe, site, EMAIL_RE, clean, afterPaid, startCheckout } from './lib';
@@ -27,7 +28,7 @@ app.use('*', async (c, next) => {
 
 // Same-origin check for every form POST except the Stripe webhook.
 app.use('*', async (c, next) => {
-  if (c.req.method === 'POST' && !c.req.path.startsWith('/stripe/')) {
+  if (c.req.method === 'POST' && !c.req.path.startsWith('/stripe/') && c.req.path !== '/_import-image') {
     const origin = c.req.header('Origin');
     if (origin && origin !== new URL(c.req.url).origin) return c.text('Forbidden', 403);
   }
@@ -73,12 +74,41 @@ app.get('/sitemap.xml', async (c) => {
   const urls = ['/', '/trips/', ...trips.map((t) => `/trips/${t.slug}/`), '/terms/', '/cancellation-policy/', '/privacy/'];
   return c.body(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${escape(site(c) + u)}</loc></url>`).join('')}</urlset>`, 200, { 'Content-Type': 'application/xml' });
 });
+// One-time photo import from the old WordPress site (enabled only while the IMPORT_TOKEN secret exists).
+app.post('/_import-image', async (c) => {
+  const token = c.env.IMPORT_TOKEN;
+  if (!token || c.req.query('token') !== token) return c.text('Not found', 404);
+  const name = (c.req.query('name') || '').replace(/[^A-Za-z0-9._-]/g, '');
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  const mime = sniff(bytes);
+  const cors = { 'Access-Control-Allow-Origin': '*' };
+  if (!name || !mime || !mime.startsWith('image/') || bytes.length > 10 * 1024 * 1024) return c.text('Bad image', 400, cors);
+  const CH = 900 * 1024; const parts: Uint8Array[] = [];
+  for (let i = 0; i < bytes.length; i += CH) parts.push(bytes.slice(i, i + CH));
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM site_image_chunks WHERE name=?').bind(name),
+    ...parts.map((p, i) => c.env.DB.prepare('INSERT INTO site_image_chunks (name, seq, data) VALUES (?,?,?)').bind(name, i, p)),
+    c.env.DB.prepare("INSERT INTO site_images (name, mime, size_bytes, chunks, updated_at) VALUES (?,?,?,?,strftime('%Y-%m-%dT%H:%M:%SZ','now')) ON CONFLICT(name) DO UPDATE SET mime=excluded.mime, size_bytes=excluded.size_bytes, chunks=excluded.chunks, updated_at=excluded.updated_at").bind(name, mime, bytes.length, parts.length),
+  ]);
+  return c.text(`saved ${name} ${bytes.length}`, 200, cors);
+});
+
 // Old WordPress addresses → new pages
 app.get('/customer-login/*', (c) => c.redirect('/portal/login', 301));
 app.get('/traveler-portal/*', (c) => c.redirect('/portal/', 301));
 
 // Images not yet copied into /public/images fall back to the old WordPress uploads (until cutover).
 app.get('/images/:name', async (c) => {
+  const name = c.req.param('name');
+  const meta = await c.env.DB.prepare('SELECT mime, size_bytes, updated_at FROM site_images WHERE name=?').bind(name).first<{ mime: string; size_bytes: number; updated_at: string }>();
+  if (meta) {
+    const etag = `"${meta.size_bytes}-${meta.updated_at}"`;
+    if (c.req.header('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
+    const rows = (await c.env.DB.prepare('SELECT data FROM site_image_chunks WHERE name=? ORDER BY seq').bind(name).all<{ data: ArrayBuffer | number[] }>()).results;
+    const parts = rows.map((r) => (r.data instanceof ArrayBuffer ? new Uint8Array(r.data) : new Uint8Array(r.data as number[])));
+    const out = new Uint8Array(parts.reduce((n, a) => n + a.length, 0)); let o = 0; for (const a of parts) { out.set(a, o); o += a.length; }
+    return new Response(out, { headers: { 'Content-Type': meta.mime, 'Cache-Control': 'public, max-age=86400', ETag: etag, 'X-Content-Type-Options': 'nosniff' } });
+  }
   const base = c.env.LEGACY_IMAGE_BASE;
   if (base) return c.redirect(base.replace(/\/$/, '') + '/' + encodeURIComponent(c.req.param('name')), 302);
   return c.notFound();
