@@ -1,6 +1,6 @@
 import { html, raw, Raw } from './html';
-import { page, ICON, img, dateRange } from './layout';
-import { json, type Trip, type Package } from '../db';
+import { page, ICON, img, dateRange, fmtDate } from './layout';
+import { json, bookingWindowOpen, bookByDate, BOOKING_CLOSES_DAYS, type Trip, type Package } from '../db';
 import { money, quote } from '../pricing';
 
 export interface TripCard { trip: Trip; from: number | null; bookable: boolean }
@@ -16,7 +16,7 @@ const card = (c: TripCard) => html`
     ${c.trip.start_date || c.from != null || c.trip.status === 'closed' ? html`
     <div class="meta">
       <span>${dateRange(c.trip.start_date, c.trip.end_date) || (c.trip.status === 'closed' ? '' : 'Dates coming soon')}</span>
-      ${c.trip.status === 'closed' ? html`<span class="badge closed">Booking closed</span>` : c.from != null ? html`<span>From <strong>${money(c.from)}</strong></span>` : ''}
+      ${c.trip.status === 'closed' || !bookingWindowOpen(c.trip) ? html`<span class="badge closed">Booking closed</span>` : c.from != null ? html`<span>From <strong>${money(c.from)}</strong></span>` : ''}
     </div>` : ''}
   </div>
 </a>`;
@@ -143,7 +143,9 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
   const inc = json<string[]>(trip.included, []);
   const exc = json<string[]>(trip.excluded, []);
   const para = (t: string | null) => (t || '').split(/\n{2,}/).filter(Boolean).map((p) => html`<p>${p}</p>`);
-  const open = trip.status === 'published' && pkgs.some((p) => p.left === null || p.left > 0);
+  const windowOpen = bookingWindowOpen(trip), bookBy = bookByDate(trip);
+  const soldOut = pkgs.length > 0 && !pkgs.some((p) => p.left === null || p.left > 0);
+  const open = trip.status === 'published' && windowOpen && pkgs.length > 0 && !soldOut;
   const body = html`
 <section class="page-hero"><div class="shade"><div class="wrap">
   <a class="crumb" href="/trips/">${ICON.back} All trips</a>
@@ -185,7 +187,8 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
       <div class="muted" style="font-size:13px;margin-top:4px">Optional — add them when you book.</div></div>` : ''}
     <div class="due" style="font-size:14px;color:#c3cddb">Reserve with <strong>25% down</strong>. The balance can be paid in installments and is due 30 days before departure.</div>
     ${open ? html`<a class="btn btn-gold" style="width:100%;font-size:16px" href="/book/${trip.slug}/">Book This Trip ${ICON.arrow}</a>`
-      : html`<a class="btn btn-navy" style="width:100%" href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Interested in ' + trip.title)}">${trip.status === 'closed' ? 'Booking closed — contact us' : 'Get notified when booking opens'}</a>`}
+      : html`<a class="btn btn-navy" style="width:100%" href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Interested in ' + trip.title)}">${trip.status === 'closed' || !windowOpen ? 'Booking closed — contact us' : soldOut ? 'Sold out — join the waitlist' : 'Get notified when booking opens'}</a>`}
+    ${open && bookBy ? html`<p class="muted" style="text-align:center;margin:10px 0 0;font-size:14px">Book by ${fmtDate(bookBy)} · online booking closes ${BOOKING_CLOSES_DAYS} days before departure</p>` : ''}
     <p class="muted" style="text-align:center;margin:12px 0 0">Secure checkout by Stripe</p>
   </aside>
 </div></div></section>`;

@@ -105,5 +105,26 @@ ok((await fetch(B + `/admin/trips/${fall}`, { headers: A, redirect: 'manual' }))
 h = await (await fetch(B + `/admin/reservations/${res.code}`, { headers: A })).text(); ok(h.includes('Fall Canton Fair') && h.includes('$10,945'), 'booking keeps its trip');
 r = await post('/admin/trips/new', { title: 'Fall Canton Fair 2027', slug: 'fall-canton-fair-2027', status: 'draft', sort: '0' }, A); ok(r.status === 303, 'new trip can reuse the old web address');
 
+// --- trip-wide seats + 60-day booking cutoff
+const sp = sql("SELECT id FROM trips WHERE slug='spring-canton-fair-2027'")[0].id;
+const spBase = { title: 'Spring Canton Fair', slug: 'spring-canton-fair-2027', status: 'published', sort: '1', start_date: '2027-04-13', end_date: '2027-04-27' };
+r = await post(`/admin/trips/${sp}`, { ...spBase, capacity: '2' }, A); ok(r.status === 303 && sql(`SELECT capacity FROM trips WHERE id=${sp}`)[0].capacity === 2, 'trip seats saved');
+r = await post(`/admin/trips/${sp}`, { ...spBase, capacity: '-1' }, A); ok(r.status === 200, 'bad seats rejected');
+await post(`/admin/trips/${sp}/packages`, { name: 'Shared room', price: '4999', discount: '0', services: '0', deposit_pct: '25', capacity: '', active: '1' }, A);
+await post(`/admin/trips/${sp}/packages`, { name: 'Single room', price: '5499', discount: '0', services: '0', deposit_pct: '25', capacity: '', active: '1' }, A);
+const [shared, single] = sql(`SELECT id FROM packages WHERE trip_id=${sp} AND deleted_at IS NULL ORDER BY price_cents`).map((x) => x.id);
+const one = (pid) => ({ package_id: String(pid), travelers: '1', email: 'x@example.com', phone: '+1 555 123 4567', pay_option: 'deposit', agree: '1', t0_first_name: 'A', t0_last_name: 'B' });
+ok((await post('/book/spring-canton-fair-2027/', one(shared))).status === 303, 'seat 1 (shared)');
+ok((await post('/book/spring-canton-fair-2027/', one(single))).status === 303, 'seat 2 (single)');
+r = await post('/book/spring-canton-fair-2027/', one(shared)); ok(r.status === 409, 'trip seats shared across room types — 3rd refused');
+h = await (await fetch(B + '/trips/spring-canton-fair-2027/')).text(); ok(h.includes('Sold out'), 'trip page says sold out');
+const soon = new Date(Date.now() + 50 * 864e5).toISOString().slice(0, 10), later = new Date(Date.now() + 120 * 864e5).toISOString().slice(0, 10);
+await post(`/admin/trips/${sp}`, { ...spBase, capacity: '', start_date: soon, end_date: '' }, A);
+h = await (await fetch(B + '/trips/spring-canton-fair-2027/')).text(); ok(h.includes('Booking closed') && !h.includes('Book This Trip'), 'within 60 days: booking closed');
+ok((await fetch(B + '/book/spring-canton-fair-2027/', { redirect: 'manual' })).status === 302, 'within 60 days: booking page redirects');
+r = await post('/book/spring-canton-fair-2027/', one(shared)); ok(r.status === 409 && (await r.text()).includes('60 days'), 'within 60 days: booking refused');
+await post(`/admin/trips/${sp}`, { ...spBase, capacity: '', start_date: later, end_date: '' }, A);
+h = await (await fetch(B + '/trips/spring-canton-fair-2027/')).text(); ok(h.includes('Book This Trip') && h.includes('Book by') && h.includes('closes 60 days before departure'), '120 days out: open with book-by date');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -429,7 +429,9 @@ ${[...pkgs, null].map((p) => html`
       ${t?.id && t.flight_cents != null && !Number.isNaN(t.flight_cents) ? html`<div><button class="btn btn-outline mini" type="submit" formaction="/admin/trips/${t.id}/services/flight/remove" formnovalidate onclick="return confirm('Stop offering Flights on this trip?')" style="color:#8a1f11;border-color:#e3c2bb">Remove Flights</button></div>` : ''}</div></div>
     <p class="muted" style="margin:0">Travelers who add Flights pick their top 3 departure airports: Miami/Fort Lauderdale, Orlando, Seattle, Houston, Dallas, Atlanta, New York City, San Francisco, Los Angeles.</p>
   </div>
-  <label class="f" style="max-width:160px">Sort order<input type="number" name="sort" value="${String(t?.sort ?? 0)}"></label>
+  <div class="row3"><label class="f">Seats for the whole trip (blank = no limit)<input type="number" name="capacity" min="0" value="${t?.capacity == null || Number.isNaN(t.capacity) ? '' : String(t.capacity)}"></label>
+  <label class="f">Sort order<input type="number" name="sort" value="${String(t?.sort ?? 0)}"></label></div>
+  <p class="muted" style="margin:0">Trip seats are shared by all its prices (for example shared and single rooms together). Online booking closes 60 days before the start date.</p>
   <div><button class="btn btn-navy" type="submit">Save trip</button></div>
 </form>`, flash, counts);
 }

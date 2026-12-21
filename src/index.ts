@@ -40,13 +40,19 @@ async function cards(e: Bindings): Promise<TripCard[]> {
   return Promise.all(trips.map(async (trip) => {
     const pkgs = await db.packagesFor(e.DB, trip.id);
     const from = pkgs.length ? Math.min(...pkgs.map((p) => p.price_cents - Math.min(p.discount_cents, p.price_cents))) : null;
-    return { trip, from, bookable: trip.status === 'published' && pkgs.length > 0 };
+    return { trip, from, bookable: trip.status === 'published' && pkgs.length > 0 && db.bookingWindowOpen(trip) };
   }));
 }
 
 async function packagesWithSeats(e: Bindings, tripId: number) {
   const pkgs = await db.packagesFor(e.DB, tripId);
-  return Promise.all(pkgs.map(async (pkg) => ({ pkg, left: pkg.capacity == null ? null : Math.max(0, pkg.capacity - (await db.seatsTaken(e.DB, pkg.id))) })));
+  const trip = await e.DB.prepare('SELECT capacity FROM trips WHERE id=?').bind(tripId).first<{ capacity: number | null }>();
+  const tripLeft = trip?.capacity == null ? null : Math.max(0, trip.capacity - (await db.tripSeatsTaken(e.DB, tripId)));
+  return Promise.all(pkgs.map(async (pkg) => {
+    const own = pkg.capacity == null ? null : Math.max(0, pkg.capacity - (await db.seatsTaken(e.DB, pkg.id)));
+    const left = own === null ? tripLeft : tripLeft === null ? own : Math.min(own, tripLeft);
+    return { pkg, left };
+  }));
 }
 
 app.get('/', async (c) => homePage(await cards(c.env)));
@@ -83,7 +89,7 @@ async function loadBookable(c: C) {
   const trip = await db.tripBySlug(c.env.DB, c.req.param('slug')!);
   if (!trip || trip.status !== 'published') return null;
   const pkgs = await packagesWithSeats(c.env, trip.id);
-  if (!pkgs.some((p) => p.left === null || p.left > 0)) return { trip, pkgs, open: false as const };
+  if (!db.bookingWindowOpen(trip) || !pkgs.some((p) => p.left === null || p.left > 0)) return { trip, pkgs, open: false as const };
   return { trip, pkgs, open: true as const };
 }
 
@@ -113,7 +119,7 @@ app.post('/book/:slug/', async (c) => {
   const fail = (msg: string, status = 400) => { const r = bookPage(b.trip, b.pkgs, taxBp(c.env), form, msg); return new Response(r.body, { status, headers: r.headers }); };
 
   if (f.website) return c.text('Bad request', 400); // spam trap
-  if (!b.open) return fail('This trip is fully booked.', 409);
+  if (!b.open) return fail(db.bookingWindowOpen(b.trip) ? 'This trip is fully booked.' : `Online booking for this trip closed ${db.BOOKING_CLOSES_DAYS} days before departure. Please contact us.`, 409);
   const chosen = b.pkgs.find((p) => String(p.pkg.id) === form.package_id);
   if (!chosen) return fail('Please choose a package.');
   if (!Number.isInteger(n) || n < 1 || n > 9) return fail('Please choose between 1 and 9 travelers.');

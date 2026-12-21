@@ -6,7 +6,7 @@ export interface Trip {
   overview: string | null; itinerary: string | null; included: string | null; excluded: string | null;
   hotel: string | null; transportation: string | null; policies: string | null; image: string | null;
   status: 'draft' | 'published' | 'closed'; sort: number;
-  visa_service_cents: number | null; flight_cents: number | null;
+  visa_service_cents: number | null; flight_cents: number | null; capacity: number | null;
 }
 export interface Package {
   id: number; trip_id: number; name: string; description: string | null; price_cents: number;
@@ -47,6 +47,27 @@ export async function seatsTaken(db: D1Database, packageId: number): Promise<num
     WHERE package_id = ? AND (status IN ('deposit_paid','paid_in_full')
       OR (status = 'pending_payment' AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ','now','-60 minutes')))`).bind(packageId).first<{ n: number }>();
   return r?.n ?? 0;
+}
+
+/** Seats held on the whole trip (all its prices), counted the same way as seatsTaken. */
+export async function tripSeatsTaken(db: D1Database, tripId: number): Promise<number> {
+  const r = await db.prepare(`SELECT COALESCE(SUM(travelers_count),0) AS n FROM reservations
+    WHERE trip_id = ? AND (status IN ('deposit_paid','paid_in_full')
+      OR (status = 'pending_payment' AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ','now','-60 minutes')))`).bind(tripId).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+/** Online booking closes this many days before departure. */
+export const BOOKING_CLOSES_DAYS = 60;
+/** Last day a trip can be booked (YYYY-MM-DD), or null when it has no start date yet. */
+export function bookByDate(trip: Pick<Trip, 'start_date'>): string | null {
+  if (!trip.start_date) return null;
+  const d = new Date(trip.start_date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - BOOKING_CLOSES_DAYS - 1);
+  return d.toISOString().slice(0, 10);
+}
+export function bookingWindowOpen(trip: Pick<Trip, 'start_date'>, today = new Date().toISOString().slice(0, 10)): boolean {
+  const last = bookByDate(trip);
+  return last === null || today <= last;
 }
 
 export function newCode(): string {

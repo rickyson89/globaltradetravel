@@ -19,7 +19,8 @@ let r = await req('/admin/login', { method: 'POST', body: { email: 'business@glo
 const OWN = cookieOf(r); ok(r.status === 303, 'owner login');
 const fall = sql("SELECT id FROM trips WHERE slug='fall-canton-fair-2027'")[0].id;
 const start = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10), end = new Date(Date.now() + 50 * 86400000).toISOString().slice(0, 10);
-r = await req(`/admin/trips/${fall}`, { method: 'POST', cookie: OWN, body: { title: 'Fall Canton Fair', slug: 'fall-canton-fair-2027', start_date: start, end_date: end, status: 'published', image: 'x.png', sort: '3' } });
+const early = new Date(Date.now() + 120 * 86400000).toISOString().slice(0, 10);
+r = await req(`/admin/trips/${fall}`, { method: 'POST', cookie: OWN, body: { title: 'Fall Canton Fair', slug: 'fall-canton-fair-2027', start_date: early, end_date: '', status: 'published', image: 'x.png', sort: '3' } });
 ok(r.status === 303, 'fall trip dated');
 r = await req(`/admin/trips/${fall}/packages`, { method: 'POST', cookie: OWN, body: { name: 'Fall Std', price: '4000', discount: '0', services: '0', deposit_pct: '25', capacity: '', active: '1' } });
 const pkg = sql(`SELECT id FROM packages WHERE trip_id=${fall}`)[0].id;
@@ -27,6 +28,8 @@ const pkg = sql(`SELECT id FROM packages WHERE trip_id=${fall}`)[0].id;
 // --- book 2 travelers, pay deposit
 r = await req('/book/fall-canton-fair-2027/', { method: 'POST', body: { package_id: String(pkg), travelers: '2', email: 'maria@example.com', phone: '+1 555 222 3333', pay_option: 'deposit', agree: '1', t0_first_name: 'Maria', t0_last_name: '=HYPERLINK("x")', t1_first_name: 'Jon', t1_last_name: 'Doe' } });
 let res = sql("SELECT * FROM reservations WHERE lead_email='maria@example.com'")[0];
+// Booked while the trip was still >60 days out; now move departure to 40 days away to test balance deadlines.
+sql(`UPDATE trips SET start_date='${start}', end_date='${end}' WHERE id=${fall}`);
 const CODE = res.code; let pay = sql(`SELECT * FROM payments WHERE reservation_id=${res.id}`)[0];
 ok(res.total_cents === 880000 && res.deposit_cents === 220000, 'fall booking $8,800, deposit $2,200');
 await fetch(F + `/_pay/${pay.stripe_session_id}`, { method: 'POST' });
