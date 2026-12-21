@@ -118,26 +118,34 @@ ok(sql(`SELECT paid_cents FROM reservations WHERE id=${res.id}`)[0].paid_cents =
 await wait(300); st = await state(); ok(st.emails.filter((e) => /Payment received/.test(e.subject)).length === 1, 'one receipt email');
 const rid = ip.id; h = await text(`/portal/r/${CODE}/receipt/${rid}`, { cookie: TR }); ok(h.includes('Installment') && h.includes('$1,000') && h.includes('$5,600'), 'receipt shows amount and balance');
 
-// --- finance charge after day 90
+// --- interest after day 90: 7% a year, added monthly on what is still owed
+const mi = (b) => Math.round(b * 700 / 12 / 10000);
 sql(`UPDATE reservations SET deposit_paid_at=strftime('%Y-%m-%dT%H:%M:%SZ','now','-91 days') WHERE id=${res.id}`);
 h = await text(`/portal/r/${CODE}`, { cookie: TR });
 res = sql(`SELECT * FROM reservations WHERE id=${res.id}`)[0];
-ok(res.finance_charge_cents === 28000 && h.includes('Finance charge (5%)') && h.includes('$5,880'), '5% of $5,600 unpaid = $280; balance $5,880');
-await text(`/portal/r/${CODE}`, { cookie: TR }); ok(sql(`SELECT finance_charge_cents FROM reservations WHERE id=${res.id}`)[0].finance_charge_cents === 28000, 'charged only once');
+const i1 = mi(560000);
+ok(res.finance_charge_cents === i1 && res.interest_months === 1 && h.includes('Interest (7% a year)') && h.includes('$5,632.67'), `day 91: one month of 7% APR on $5,600 = $${(i1 / 100).toFixed(2)}; balance $5,632.67`);
+await text(`/portal/r/${CODE}`, { cookie: TR }); ok(sql(`SELECT finance_charge_cents FROM reservations WHERE id=${res.id}`)[0].finance_charge_cents === i1, 'same month charged only once');
+sql(`UPDATE reservations SET deposit_paid_at=strftime('%Y-%m-%dT%H:%M:%SZ','now','-125 days') WHERE id=${res.id}`);
+await text(`/portal/r/${CODE}`, { cookie: TR });
+const i2 = mi(560000 + i1);
+res = sql(`SELECT * FROM reservations WHERE id=${res.id}`)[0];
+ok(res.finance_charge_cents === i1 + i2 && res.interest_months === 2, `second month adds 7%/12 of the new balance ($${(i2 / 100).toFixed(2)})`);
 
 // --- manual payment / refund (admin)
-r = await req(`/admin/reservations/${CODE}/payments`, { method: 'POST', cookie: OWN, body: { amount: '5,880', method: 'zelle', kind: 'installment', note: 'Zelle conf 123' } });
-res = sql(`SELECT * FROM reservations WHERE id=${res.id}`)[0]; ok(res.paid_cents === 908000 && res.status === 'paid_in_full', 'manual Zelle payment → paid in full incl. finance charge');
+const payAll = 560000 + i1 + i2;
+r = await req(`/admin/reservations/${CODE}/payments`, { method: 'POST', cookie: OWN, body: { amount: (payAll / 100).toFixed(2), method: 'zelle', kind: 'installment', note: 'Zelle conf 123' } });
+res = sql(`SELECT * FROM reservations WHERE id=${res.id}`)[0]; ok(res.paid_cents === 320000 + payAll && res.status === 'paid_in_full', 'manual Zelle payment → paid in full incl. interest');
 r = await req(`/admin/reservations/${CODE}/refunds`, { method: 'POST', cookie: OWN, body: { amount: '99999', reference: 'x' } }); ok(r.headers.get('location').includes('too_much'), 'refund above paid refused');
 r = await req(`/admin/reservations/${CODE}/refunds`, { method: 'POST', cookie: OWN, body: { amount: '100', reference: 'goodwill' } });
-res = sql(`SELECT * FROM reservations WHERE id=${res.id}`)[0]; ok(res.paid_cents === 898000 && res.refunded_cents === 10000 && res.status === 'paid_in_full', 'manual refund recorded, seat stays confirmed');
+res = sql(`SELECT * FROM reservations WHERE id=${res.id}`)[0]; ok(res.paid_cents === 310000 + payAll && res.refunded_cents === 10000 && res.status === 'paid_in_full', 'manual refund recorded, seat stays confirmed');
 h = await text(`/portal/r/${CODE}`, { cookie: TR }); ok(!h.includes('Pay your balance') && !h.includes('Continue to secure payment'), 'a refund does not put money back on the balance');
 
 // --- reports + CSV
 h = await text('/admin/reports?env=test&from=2000-01-01&to=2100-01-01', { cookie: OWN }); ok(h.includes(CODE) && h.includes('zelle'), 'test report lists transactions');
 h = await text('/admin/reports?env=live&from=2000-01-01&to=2100-01-01', { cookie: OWN }); ok(!h.includes(CODE), 'live report excludes test');
 const csv = await text('/admin/reports.csv?env=test&from=2000-01-01&to=2100-01-01', { cookie: OWN });
-ok(csv.includes(CODE) && csv.includes(',-100.00') && csv.includes(',5880.00'), 'CSV has rows and refunds negative');
+ok(csv.includes(CODE) && csv.includes(',-100.00') && csv.includes(',' + (payAll / 100).toFixed(2)), 'CSV has rows and refunds negative');
 ok(!/,"=/.test(csv), 'CSV cells cannot start with a formula');
 
 // --- staff accounts and roles

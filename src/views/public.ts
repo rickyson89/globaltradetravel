@@ -53,7 +53,7 @@ export function homePage(cards: TripCard[]): Response {
     <h1 class="serif">Explore the World.<br><span>Expand Your Opportunities.</span></h1>
     <p class="lead">Discover international business trips, sourcing experiences, and global opportunities.</p>
     <div class="ctas"><a class="btn btn-gold" href="#trips">See Upcoming Trips ${ICON.arrow}</a><a class="btn btn-ghost" href="#about">About Us</a></div>
-    <div class="trust"><span>${ICON.shield}Secure online booking</span><span>${ICON.card}25% down, pay over time</span><span>${ICON.globe}Trade fairs &amp; factory visits</span></div>
+    <div class="trust"><span>${ICON.shield}Secure online booking</span><span>${ICON.card}From 10% down, pay over time</span><span>${ICON.globe}Trade fairs &amp; factory visits</span></div>
   </div></div>
 </section>
 
@@ -71,15 +71,15 @@ export function homePage(cards: TripCard[]): Response {
   <div class="wrap"><div class="band">
     <div>
       <div class="eyebrow" style="color:#d6ad60">Flexible payments</div>
-      <h2 class="serif">Reserve today with 25% down.</h2>
-      <p>Spread the balance over up to 18 monthly installments. Pay it off within 90 days of your deposit and you pay no interest.</p>
+      <h2 class="serif">Reserve today from 10% down.</h2>
+      <p>Choose a 10%, 15%, 25% or 50% deposit and spread the rest over up to 18 monthly installments. Pay it off within 90 days of your deposit and you pay no interest.</p>
       <a class="btn btn-gold" href="/trips/">Find a Trip</a>
     </div>
     <div class="stats">
-      <div class="stat"><b>25%</b><span>deposit secures your seat</span></div>
+      <div class="stat"><b>10–50%</b><span>deposit — you choose</span></div>
       <div class="stat"><b>90 days</b><span>interest-free from your deposit</span></div>
       <div class="stat"><b>18</b><span>installments maximum</span></div>
-      <div class="stat"><b>30 days</b><span>before departure, balance due</span></div>
+      <div class="stat"><b>60 days</b><span>before departure, paid in full</span></div>
     </div>
   </div></div>
 </section>
@@ -115,7 +115,7 @@ export function homePage(cards: TripCard[]): Response {
     <div style="text-align:center"><div class="eyebrow">FAQ</div><h2 class="title serif">Frequently Asked Questions</h2></div>
     <div class="box">
       ${FAQ.map(([q, a], i) => html`<details ${i === 0 ? raw('open') : ''}><summary>${q}</summary><p>${a}</p></details>`)}
-      <details><summary>What is your cancellation and refund policy?</summary><p>Cancellation requests must be submitted by email to <a href="mailto:refunds@globaltradetravel.com">refunds@globaltradetravel.com</a>. Refund eligibility depends on the applicable trip policy, cancellation deadlines, and nonrefundable expenses such as flights, visas, and hotel reservations. <a href="/cancellation-policy/">Read the cancellation policy</a>.</p></details>
+      <details><summary>What is your cancellation and refund policy?</summary><p>Payments are non-refundable. Instead, you can move your booking to a different trip up to 90 days before your trip starts, right from your Traveler Portal. Refunds are only given if Global Trade Travel is at fault, for example if we cancel the trip. <a href="/cancellation-policy/">Read the cancellation &amp; transfer policy</a>.</p></details>
     </div>
     <div class="still">
       <div><h3 class="serif">Still Have Questions?</h3><p>Our team is happy to help you choose the right trip.</p></div>
@@ -131,7 +131,7 @@ export function tripsPage(cards: TripCard[]): Response {
 <section class="page-hero"><div class="shade"><div class="wrap">
   <div class="eyebrow">Upcoming departures</div>
   <h1 class="serif">Business Trips</h1>
-  <p>Choose your trip and reserve your seat with a 25% deposit. Pay the rest in installments.</p>
+  <p>Choose your trip and reserve your seat with a deposit from 10%. Pay the rest in installments.</p>
 </div></div></section>
 <section class="trips" style="padding-top:56px">
   <div class="wrap">
@@ -173,7 +173,7 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
       <div><h2 style="font-size:20px">Not included</h2><ul class="checks">${exc.map((x) => html`<li>${ICON.cross}${x}</li>`)}</ul></div>
     </div>` : ''}
     <div class="card"><h2 style="font-size:20px">Policies</h2>${trip.policies ? para(trip.policies) : ''}
-      <p>Cancellations are requested by email to <a href="mailto:refunds@globaltradetravel.com" style="color:#8a6420">refunds@globaltradetravel.com</a>. See the <a href="/cancellation-policy/" style="color:#8a6420">Cancellation Policy</a> and <a href="/terms/" style="color:#8a6420">Terms</a>.</p></div>
+      <p>Payments are non-refundable. You can move your booking to a different trip up to 90 days before departure. See the <a href="/cancellation-policy/" style="color:#8a6420">Cancellation &amp; Transfer Policy</a> and <a href="/terms/" style="color:#8a6420">Terms</a>.</p></div>
   </div>
   <aside class="card aside">
     <h2 style="font-size:22px">${pkgs.length > 1 ? 'Packages' : 'Trip price'}</h2>
@@ -182,13 +182,13 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
       return html`<div class="pkg"><div><div class="nm">${pkg.name}</div>${pkg.description ? html`<div class="muted">${pkg.description}</div>` : ''}
         ${left !== null && left <= 5 ? html`<div class="muted" style="color:#8a1f11">${left > 0 ? `${left} seat${left === 1 ? '' : 's'} left` : 'Sold out'}</div>` : ''}</div>
         <div class="pr">${pkg.discount_cents ? html`<s>${money(pkg.price_cents)}</s>` : ''}<b>${money(pkg.price_cents - Math.min(pkg.discount_cents, pkg.price_cents))}</b><div class="muted">per traveler</div></div></div>
-        ${pkg.services_cents ? html`<div class="muted" style="margin:-4px 0 10px">+ ${money(pkg.services_cents)} services and ${taxBp / 100}% tax · deposit ${money(q.deposit_cents)}</div>` : html`<div class="muted" style="margin:-4px 0 10px">+ ${taxBp / 100}% tax · deposit ${money(q.deposit_cents)}</div>`}`;
+        ${pkg.services_cents ? html`<div class="muted" style="margin:-4px 0 10px">+ ${money(pkg.services_cents)} services and ${taxBp / 100}% tax · deposit from ${money(Math.round(q.total_cents * 10 / 100))}</div>` : html`<div class="muted" style="margin:-4px 0 10px">+ ${taxBp / 100}% tax · deposit from ${money(Math.round(q.total_cents * 10 / 100))}</div>`}`;
     }) : html`<p class="muted">Pricing for this trip will be announced soon.</p>`}
     ${trip.visa_service_cents != null || trip.flight_cents != null ? html`<div style="margin:6px 0 14px"><div class="eyebrow" style="margin-bottom:6px">Additional services</div>
       ${trip.visa_service_cents != null ? html`<div class="sumrow"><span>Visa Services</span><span>${money(trip.visa_service_cents)} <span class="muted">/ traveler</span></span></div>` : ''}
       ${trip.flight_cents != null ? html`<div class="sumrow"><span>Round-trip flight</span><span>${money(trip.flight_cents)} <span class="muted">/ traveler</span></span></div>` : ''}
       <div class="muted" style="font-size:13px;margin-top:4px">Optional — add them when you book.</div></div>` : ''}
-    <div class="due" style="font-size:14px;color:#c3cddb">Reserve with <strong>25% down</strong>. The balance can be paid in installments and is due 30 days before departure.</div>
+    <div class="due" style="font-size:14px;color:#c3cddb">Reserve with a <strong>10%, 15%, 25% or 50%</strong> deposit. Pay the rest in installments — no interest for 90 days, then 7% a year. Everything is due 60 days before departure.</div>
     ${open ? html`<a class="btn btn-gold" style="width:100%;font-size:16px" href="/book/${trip.slug}/">Book This Trip ${ICON.arrow}</a>`
       : html`<a class="btn btn-navy" style="width:100%" href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Interested in ' + trip.title)}">${trip.status === 'closed' || !windowOpen ? 'Booking closed — contact us' : soldOut ? 'Sold out — join the waitlist' : 'Get notified when booking opens'}</a>`}
     ${open && bookBy ? html`<p class="muted" style="text-align:center;margin:10px 0 0;font-size:14px">Book by ${fmtDate(bookBy)} · online booking closes ${BOOKING_CLOSES_DAYS} days before departure</p>` : ''}

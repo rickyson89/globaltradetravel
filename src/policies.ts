@@ -1,26 +1,88 @@
 import { html } from './views/html';
 
-// IMPORTANT: Terms and Privacy below are short starting points, not legal advice.
-// Replace them with your final policies (have them reviewed) before taking live bookings.
+// Written from Global Trade Travel's stated rules (Dec 2026). Not legal advice — have a lawyer review,
+// especially the interest terms, before relying on them.
+
+const LINK = 'style="color:#8a6420"';
+const updated = html`<p class="muted">Last updated: December 20, 2026</p>`;
 
 export const cancellationPolicy = html`
-<p>Cancellation requests must be submitted by email to <a href="mailto:refunds@globaltradetravel.com" style="color:#8a6420">refunds@globaltradetravel.com</a> from the email address used for the booking, and include your reservation code (for example GTT-ABC123).</p>
-<p>Refund eligibility depends on the applicable trip policy, the date we receive your request, and nonrefundable expenses already committed for you, such as flights, visas and hotel reservations.</p>
-<p>Approved refunds are returned to the original payment method. Your bank may take 5–10 business days to show the refund.</p>
-<p><strong>[ADD YOUR DEADLINES HERE — for example: more than 90 days before departure, …; 31–90 days, …; 30 days or less, ….]</strong></p>`;
+${updated}
+<h3>No refunds</h3>
+<p>All payments to Global Trade Travel — deposits, installments, payments in full, and additional services such as Visa Services and Flights — are <strong>non-refundable</strong>. This includes cancellations by the traveler, no-shows, leaving a trip early, missed connections, and travel that cannot happen because of the traveler's documents (for example an expired passport or a refused visa).</p>
+<p>Because hotels, transport, fair registrations and other arrangements are booked and paid for in advance on your behalf, we cannot return money once it has been paid.</p>
+
+<h3>Change to a different trip instead</h3>
+<p>Instead of a refund, you can move your booking to a different Global Trade Travel trip, <strong>up to 90 days before your trip starts</strong>:</p>
+<ul>
+  <li>Make the change yourself in your <a href="/portal/" ${LINK}>Traveler Portal</a> using <strong>Change to a different trip</strong>, or email us at <a href="mailto:business@globaltradetravel.com" ${LINK}>business@globaltradetravel.com</a> with your reservation code.</li>
+  <li>The new trip must be open for booking and have enough seats for everyone on your reservation.</li>
+  <li>Your travelers, documents, payments and additional services move with you. The change applies to everyone on the reservation.</li>
+  <li><strong>If the new trip costs more</strong>, the difference is added to your balance.</li>
+  <li><strong>If the new trip costs less</strong>, there is no refund: your total will not go below what you have already paid.</li>
+  <li>Within 90 days of your trip's start date, changes are no longer possible.</li>
+</ul>
+
+<h3>When we do refund</h3>
+<p>We give a refund only when <strong>Global Trade Travel is at fault</strong> — for example, if we cancel a trip, or if we cannot provide the trip you booked because of a failure on our side. In that case we will offer you a move to another trip or a refund of the amounts you paid to us, returned to your original payment method. Your bank may take 5–10 business days to show it.</p>
+<p>Events outside our control — such as government travel restrictions, visa decisions, natural disasters, epidemics, strikes, airline schedule changes, or changes to trade-fair dates by their organizers — are not our fault. In those cases we will work with you to move your booking to another trip, but payments remain non-refundable.</p>
+
+<h3>Questions</h3>
+<p>Email <a href="mailto:business@globaltradetravel.com" ${LINK}>business@globaltradetravel.com</a> or WhatsApp <a href="https://wa.me/19414679063" ${LINK}>+1 941-467-9063</a> with your reservation code.</p>`;
 
 export const terms = html`
-<p>These terms apply to bookings made with Global Trade Travel on globaltradetravel.com.</p>
-<h3>Booking and payment</h3>
-<p>A reservation is confirmed when your deposit (25% of the total unless the trip says otherwise) or full payment is received. The price shown at checkout is locked for your reservation. The remaining balance is due 30 days before departure and may be paid in up to 18 installments. Balances paid within 90 days of the deposit carry no interest; after that a one-time finance charge of 5% applies to the unpaid principal.</p>
-<h3>Travel documents</h3>
-<p>Travelers are responsible for holding a valid passport and for providing accurate information. Global Trade Travel offers visa assistance when selected, but visa approval is decided by the relevant authorities.</p>
-<h3>Cancellations</h3>
-<p>See the <a href="/cancellation-policy/" style="color:#8a6420">Cancellation Policy</a>.</p>
-<p><strong>[REPLACE WITH YOUR FULL TERMS AND CONDITIONS BEFORE GOING LIVE.]</strong></p>`;
+${updated}
+<p>These Terms &amp; Conditions apply to every booking made with Global Trade Travel ("GTT", "we", "us") on globaltradetravel.com. By booking, you agree to them on behalf of everyone on your reservation.</p>
+
+<h3>1. Booking</h3>
+<p>Your seat is reserved when we receive your deposit or full payment. The trip price, tax, and any additional services shown at checkout are locked for your reservation. The person who books (the lead traveler) is responsible for payments and for passing our messages on to the other travelers on the reservation. Online booking closes 60 days before a trip starts.</p>
+
+<h3>2. Deposit and payment plan</h3>
+<ul>
+  <li>You choose a deposit of <strong>10%, 15%, 25% or 50%</strong> of the trip total, or pay in full.</li>
+  <li>The rest can be paid in installments through your Traveler Portal — up to 18 payments, with a minimum of $50 each (the last payment clears the balance).</li>
+  <li><strong>Everything must be paid in full 60 days before the trip starts.</strong> If the balance is not paid by then, we may cancel the reservation, and payments already made are not refunded.</li>
+</ul>
+
+<h3>3. Interest</h3>
+<p>There is <strong>no interest for the first 90 days</strong> after we receive your deposit. If a balance is still owed after those 90 days, interest at an annual rate of <strong>7%</strong> is added once a month on the amount still owed (7% ÷ 12, about 0.58% per month). The first interest charge is added on day 90, then on the same day each month until the balance is paid. Pay off your balance within 90 days of your deposit to pay no interest at all. Your Traveler Portal always shows your balance, the interest added so far, and the date of the next charge.</p>
+
+<h3>4. Cancellations, refunds and trip changes</h3>
+<p>Payments are non-refundable. You can move your booking to a different trip up to 90 days before your trip starts. Refunds are given only if Global Trade Travel is at fault. Full details are in our <a href="/cancellation-policy/" ${LINK}>Cancellation &amp; Transfer Policy</a>.</p>
+
+<h3>5. Additional services</h3>
+<p><strong>Visa Services:</strong> we prepare and submit the China visa application for travelers who add this service. Visa approval is decided by the Chinese authorities, not by us; a refused or delayed visa is not a reason for a refund. <strong>Flights:</strong> we book a round-trip flight for travelers who add this service, using one of the three departure airports they ranked. Exact flights, times and airlines depend on availability.</p>
+
+<h3>6. Travel documents and health</h3>
+<p>Each traveler must hold a passport valid for at least 6 months after the trip ends, obtain any required visa, and give us accurate information and documents when we ask for them in the Traveler Portal. Travelers are responsible for their own health, vaccinations, medications and travel insurance; we strongly recommend travel insurance.</p>
+
+<h3>7. Itinerary changes</h3>
+<p>Trip dates are based on the latest published trade-fair schedules. Fair organizers, governments, weather (including typhoons), or local conditions can force changes to dates, order of visits, hotels or transport. We will tell you as early as possible and replace affected arrangements with comparable ones where we can.</p>
+
+<h3>8. Conduct and responsibility</h3>
+<p>Travelers must follow local laws, hotel rules and our team's reasonable instructions. Purchases, contracts, samples, shipping and customs arrangements made with suppliers or markets are strictly between the traveler and that supplier; GTT is not a party to them and is not responsible for their quality, delivery or legality. Our liability is limited to the amount you paid us for the trip, except where the law does not allow such a limit.</p>
+
+<h3>9. Contact</h3>
+<p>Global Trade Travel · <a href="mailto:business@globaltradetravel.com" ${LINK}>business@globaltradetravel.com</a> · WhatsApp <a href="https://wa.me/19414679063" ${LINK}>+1 941-467-9063</a></p>`;
 
 export const privacy = html`
-<p>We collect the information you give us when you book (names, contact details, and later the travel documents needed for your trip) to organize your travel and contact you about it. Card payments are handled by Stripe; we never see or store your full card number.</p>
-<p>We do not sell your information. We share it only with the partners needed to deliver your trip (for example hotels, transport providers and visa processing).</p>
-<p>To ask about or delete your data, email <a href="mailto:business@globaltradetravel.com" style="color:#8a6420">business@globaltradetravel.com</a>.</p>
-<p><strong>[REPLACE WITH YOUR FULL PRIVACY POLICY BEFORE GOING LIVE.]</strong></p>`;
+${updated}
+<h3>What we collect</h3>
+<p>When you book, we collect the lead traveler's name, email and phone, and each traveler's name as on their passport, plus optional contact details. To prepare your trip we may ask for travel documents (passport, passport photo, visa application and related documents), emergency contacts, and your preferred departure airports. We keep records of your payments and our messages to you.</p>
+
+<h3>How we use it</h3>
+<p>Only to organize and deliver your trip: reserving hotels and transport, visa and flight arrangements, sending receipts and reminders, and contacting you about your booking. We do not sell your information and do not use it for advertising.</p>
+
+<h3>Who we share it with</h3>
+<ul>
+  <li><strong>Stripe</strong> processes card payments. We never see or store your full card number.</li>
+  <li><strong>Cloudflare</strong> hosts our website and stores booking data and uploaded documents.</li>
+  <li><strong>Resend</strong> delivers our emails to you.</li>
+  <li>Hotels, transport companies, airlines, visa offices and other partners receive only what they need to deliver your trip.</li>
+</ul>
+
+<h3>Your documents</h3>
+<p>Uploaded travel documents are visible only to you (in your Traveler Portal) and to GTT staff who prepare your trip. We keep them while needed for your trip and our records, and delete them on request when we no longer need them.</p>
+
+<h3>Your choices</h3>
+<p>To see, correct or delete your information, email <a href="mailto:business@globaltradetravel.com" ${LINK}>business@globaltradetravel.com</a>. We may need to keep some records (for example payment records) where the law requires it.</p>`;

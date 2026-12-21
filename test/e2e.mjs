@@ -41,7 +41,7 @@ const pkg = sql(`SELECT id FROM packages WHERE trip_id=${spring}`)[0].id;
 const spkg = sql(`SELECT id FROM packages WHERE trip_id=${summer}`)[0].id;
 
 h = await (await fetch(B + '/trips/spring-canton-fair-2027/')).text();
-ok(h.includes('$9,000') && h.includes('$10,000') && h.includes('deposit $2,750') && h.includes('Apr 14, 2027'), 'trip page shows price $9,000, deposit $2,750, dates');
+ok(h.includes('$9,000') && h.includes('$10,000') && h.includes('deposit from $1,100') && h.includes('Apr 14, 2027'), 'trip page shows price $9,000, deposit from $1,100 (10%), dates');
 h = await (await fetch(B + '/')).text(); ok(h.includes('From <strong>$9,000</strong>'), 'home card shows from price');
 
 // --- booking validation

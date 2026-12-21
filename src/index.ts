@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { verifyWebhook } from './stripe';
 import { quote, validAirports } from './pricing';
+import { DEPOSIT_OPTIONS } from './finance';
 import * as db from './db';
 import { homePage, tripsPage, tripDetailPage, textPage, notFound, type TripCard } from './views/public';
 import { bookPage, confirmationPage, cancelledCheckoutPage, type BookForm } from './views/book';
@@ -52,16 +53,7 @@ async function cards(e: Bindings): Promise<TripCard[]> {
   }));
 }
 
-async function packagesWithSeats(e: Bindings, tripId: number) {
-  const pkgs = await db.packagesFor(e.DB, tripId);
-  const trip = await e.DB.prepare('SELECT capacity FROM trips WHERE id=?').bind(tripId).first<{ capacity: number | null }>();
-  const tripLeft = trip?.capacity == null ? null : Math.max(0, trip.capacity - (await db.tripSeatsTaken(e.DB, tripId)));
-  return Promise.all(pkgs.map(async (pkg) => {
-    const own = pkg.capacity == null ? null : Math.max(0, pkg.capacity - (await db.seatsTaken(e.DB, pkg.id)));
-    const left = own === null ? tripLeft : tripLeft === null ? own : Math.min(own, tripLeft);
-    return { pkg, left };
-  }));
-}
+const packagesWithSeats = (e: Bindings, tripId: number) => db.packagesWithSeats(e.DB, tripId);
 
 app.get('/', async (c) => homePage(await cards(c.env)));
 app.get('/trips', (c) => c.redirect('/trips/', 301));
@@ -73,7 +65,7 @@ app.get('/trips/:slug/', async (c) => {
   return tripDetailPage(trip, await packagesWithSeats(c.env, trip.id), taxBp(c.env));
 });
 app.get('/terms/', () => textPage('Terms & Conditions', terms));
-app.get('/cancellation-policy/', () => textPage('Cancellation Policy', cancellationPolicy));
+app.get('/cancellation-policy/', () => textPage('Cancellation & Transfer Policy', cancellationPolicy));
 app.get('/privacy/', () => textPage('Privacy Policy', privacy));
 app.get('/robots.txt', (c) => c.text(`User-agent: *\nDisallow: /admin/\nDisallow: /book/\nSitemap: ${site(c)}/sitemap.xml\n`));
 app.get('/sitemap.xml', async (c) => {
@@ -145,6 +137,7 @@ app.post('/book/:slug/', async (c) => {
   const n = Number(f.travelers);
   const form: BookForm = {
     package_id: String(f.package_id || ''), travelers: String(f.travelers || '1'), pay_option: f.pay_option === 'full' ? 'full' : 'deposit',
+    deposit_pct: String(f.deposit_pct || '25'),
     email: clean(f.email, 120).toLowerCase(), phone: clean(f.phone, 40),
     t: Array.from({ length: 9 }, (_, i) => ({
       first_name: clean(f[`t${i}_first_name`], 60), last_name: clean(f[`t${i}_last_name`], 60), email: clean(f[`t${i}_email`], 120).toLowerCase(), phone: clean(f[`t${i}_phone`], 40),
@@ -173,7 +166,9 @@ app.post('/book/:slug/', async (c) => {
   const s = stripe(c.env);
   if (!s) return fail('Online payment is not available right now. Please contact us to book.', 503);
   const env = s.environment;
-  const q = quote(chosen.pkg, n, taxBp(c.env), {
+  const depositPct = Number(form.deposit_pct);
+  if (form.pay_option === 'deposit' && !(DEPOSIT_OPTIONS as readonly number[]).includes(depositPct)) return fail('Please choose a deposit of 10%, 15%, 25% or 50%.');
+  const q = quote({ ...chosen.pkg, deposit_pct: form.pay_option === 'deposit' ? depositPct : 25 }, n, taxBp(c.env), {
     visa_unit_cents: b.trip.visa_service_cents ?? 0, visa_count: travelers.filter((t) => t.visa).length,
     flight_unit_cents: b.trip.flight_cents ?? 0, flight_count: travelers.filter((t) => t.flight).length,
   });

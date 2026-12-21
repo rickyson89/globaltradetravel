@@ -5,6 +5,7 @@ import { json } from '../db';
 import { DOC_TYPES, DOC_STATUS, VISA_STATUS, FLIGHT_STATUS } from '../docs';
 import type { FinanceState } from '../finance';
 import type { Reservation, Trip, Traveler } from '../db';
+import type { TransferOption } from '../transfer';
 
 const portalPage = (title: string, body: Raw, signedIn = true) => {
   const r = page({ title: `${title} — Traveler Portal`, noindex: true }, html`
@@ -68,6 +69,7 @@ ${list.length ? html`<div style="display:flex;flex-direction:column;gap:16px">${
 export interface PortalReservation {
   r: Reservation; trip: Trip; pkgName: string; f: FinanceState; travelers: (Traveler & { docs: any[] })[];
   payments: any[]; refunds: any[]; canPayOnline: boolean; flash?: { ok?: string; err?: string };
+  canTransfer?: string | null; // last day a trip change is allowed (YYYY-MM-DD), or null
 }
 
 export function reservationPage(p: PortalReservation): Response {
@@ -142,7 +144,7 @@ ${flashBox(p.flash)}
         ${p.payments.map((x) => html`<tr><td>${fmtDate((x.paid_at || x.created_at).slice(0, 10))}</td><td>${x.kind === 'initial' ? (r.pay_option === 'full' ? 'Payment in full' : 'Deposit') : x.kind === 'installment' ? 'Installment' : 'Payment'}${x.refunded_cents ? html` <span class="muted">(refunded ${money(x.refunded_cents)})</span>` : ''}</td><td class="num">${money(x.amount_cents)}</td><td><a href="/portal/r/${r.code}/receipt/${x.id}" style="color:#8a6420">Receipt</a></td></tr>`)}
         ${p.refunds.filter((x) => x.method === 'manual').map((x) => html`<tr><td>${fmtDate(x.created_at.slice(0, 10))}</td><td>Refund</td><td class="num">−${money(x.amount_cents)}</td><td></td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">No payments yet.</p>`}
-      <p class="muted" style="margin-top:14px">Need to cancel? Email <a href="mailto:refunds@globaltradetravel.com?subject=${encodeURIComponent('Cancellation request ' + r.code)}" style="color:#8a6420">refunds@globaltradetravel.com</a> with your reservation code. See the <a href="/cancellation-policy/" style="color:#8a6420">Cancellation Policy</a>.</p>
+      <p class="muted" style="margin-top:14px">Payments are non-refundable. ${p.canTransfer ? html`You can move this booking to a different trip until ${fmtDate(p.canTransfer)}.` : ''} Questions? Email <a href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Reservation ' + r.code)}" style="color:#8a6420">business@globaltradetravel.com</a>. See the <a href="/cancellation-policy/" style="color:#8a6420">Cancellation &amp; Transfer Policy</a>.</p>
     </div>
   </div>
   <aside class="card aside">
@@ -154,15 +156,17 @@ ${flashBox(p.flash)}
     ${r.visa_count ? html`<div class="sumrow"><span>Visa Services × ${r.visa_count}</span><span>${money(r.visa_unit_cents * r.visa_count)}</span></div>` : ''}
     ${r.flight_count ? html`<div class="sumrow"><span>Flights × ${r.flight_count}</span><span>${money(r.flight_unit_cents * r.flight_count)}</span></div>` : ''}
     <div class="sumrow total"><span>Trip total</span><span>${money(r.total_cents)}</span></div>
-    ${f.finance_charge_cents ? html`<div class="sumrow"><span>Finance charge (5%)</span><span>${money(f.finance_charge_cents)}</span></div>` : ''}
+    ${f.finance_charge_cents ? html`<div class="sumrow"><span>Interest (7% a year)</span><span>${money(f.finance_charge_cents)}</span></div>` : ''}
     <div class="sumrow"><span>Paid</span><span>${money(r.paid_cents)}</span></div>
     ${!closed ? html`<div style="height:10px;background:#ece6da;border-radius:999px;overflow:hidden;margin:8px 0" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Paid ${pct}%"><div style="height:100%;width:${pct}%;background:#d6ad60"></div></div>
     <div class="due"><div class="sumrow"><span>Balance</span><strong>${money(f.balance_cents)}</strong></div>
       ${f.balance_cents > 0 && f.balance_due_date ? html`<div class="sumrow"><span>Due by</span><span>${fmtDate(f.balance_due_date)}</span></div>` : ''}
-      ${f.balance_cents > 0 && f.interest_free_until && !f.finance_charge_cents ? html`<div class="sumrow"><span>Interest-free until</span><span>${fmtDate(f.interest_free_until)}</span></div>` : ''}
+      ${f.balance_cents > 0 && f.in_interest_free && f.interest_free_until ? html`<div class="sumrow"><span>Interest-free until</span><span>${fmtDate(f.interest_free_until)}</span></div>` : ''}
     </div>
     ${f.overdue ? html`<div class="alert err">Your balance is past due. Please pay or contact us.</div>` : ''}
-    ${f.balance_cents > 0 && f.interest_free_until && !f.finance_charge_cents ? html`<p class="muted" style="margin:0">Pay off the balance by ${fmtDate(f.interest_free_until)} to avoid the one-time 5% finance charge on the unpaid amount.</p>` : ''}
+    ${f.balance_cents > 0 && f.in_interest_free && f.interest_free_until ? html`<p class="muted" style="margin:0">Pay off the balance by ${fmtDate(f.interest_free_until)} to pay no interest. After that, interest of 7% a year is added monthly on the amount still owed.</p>` : ''}
+    ${f.balance_cents > 0 && !f.in_interest_free && f.next_interest_date ? html`<p class="muted" style="margin:0">Interest of 7% a year is added monthly on the amount still owed. Next: ${fmtDate(f.next_interest_date)} (about ${money(f.next_interest_cents)}).</p>` : ''}
+    ${p.canTransfer ? html`<p style="margin:14px 0 0"><a class="btn btn-outline" style="width:100%" href="/portal/r/${r.code}/transfer">Change to a different trip</a></p><p class="muted" style="margin:6px 0 0;font-size:14px">Available until ${fmtDate(p.canTransfer)}.</p>` : ''}
     ${payForm}` : ''}
   </aside>
 </div>`);
@@ -189,4 +193,36 @@ export function receiptPage(r: Reservation, trip: Trip, pay: any): Response {
 <style>@media print{.gtt-hdr,.footer,.no-print{display:none!important}.detail{background:#fff}}</style>`);
   res.headers.set('Cache-Control', 'no-store');
   return res;
+}
+
+export function transferPage(r: Reservation, trip: Trip, deadline: string, options: TransferOption[], cutoffDays: number, error?: string): Response {
+  const received = r.paid_cents + (r.refunded_cents || 0);
+  return portalPage('Change to a different trip', html`
+<p style="margin:0 0 14px"><a href="/portal/r/${r.code}" style="color:#8a6420">← Back to my trip</a></p>
+${error ? html`<div class="alert err" role="alert" style="margin-bottom:18px">${error}</div>` : ''}
+<div class="card" style="margin-bottom:18px">
+  <h2 style="font-size:22px">Your current trip</h2>
+  <div class="sumrow"><span>Trip</span><strong>${trip.title}</strong></div>
+  <div class="sumrow"><span>Dates</span><span>${trip.start_date ? dateRange(trip.start_date, trip.end_date) : 'To be announced'}</span></div>
+  <div class="sumrow"><span>Travelers</span><span>${r.travelers_count}</span></div>
+  <div class="sumrow"><span>Current total</span><span>${money(r.total_cents)}</span></div>
+  <div class="sumrow"><span>Paid so far</span><span>${money(r.paid_cents)}</span></div>
+  <p class="muted" style="margin:12px 0 0">You can move your booking to another trip until <strong>${fmtDate(deadline)}</strong> (${cutoffDays} days before your trip starts). Your travelers, documents, add-ons and payments move with you.
+  If the new trip costs more, you pay the difference. If it costs less, there is no refund of money already paid.</p>
+</div>
+${options.length ? html`
+<form method="post" action="/portal/r/${r.code}/transfer" class="card" style="display:flex;flex-direction:column;gap:12px">
+  <h2 style="font-size:22px">Choose your new trip</h2>
+  ${options.map((o, i) => {
+    const newBalance = Math.max(0, o.newTotal + r.finance_charge_cents - received);
+    return html`<label class="choice"><input type="radio" name="package_id" value="${o.pkg.id}" ${i === 0 ? raw('checked') : ''} required>
+      <span style="flex:1"><strong style="color:#0b1d35">${o.trip.title}</strong><br>
+        <span class="muted">${o.trip.start_date ? dateRange(o.trip.start_date, o.trip.end_date) : 'Dates to be announced'} · ${o.pkg.name}${o.left !== null && o.left <= 5 ? ` · ${o.left} seat${o.left === 1 ? '' : 's'} left` : ''}</span><br>
+        <span class="muted">New total ${money(o.newTotal)} · ${o.difference > 0 ? `${money(o.difference)} more` : o.difference < 0 ? `${money(-o.difference)} less` : 'same price'} · balance after change ${money(newBalance)}</span>
+        ${o.keptForNoRefund ? html`<br><span class="muted" style="color:#8a1f11">This trip costs ${money(o.quote.total_cents)}, less than you've already paid. No refund is given; your total stays at ${money(o.newTotal)}.</span>` : ''}
+      </span></label>`;
+  })}
+  <label class="check"><input type="checkbox" name="agree" value="1" required> <span>I understand that payments are non-refundable and that this changes the trip for everyone on this booking.</span></label>
+  <div><button class="btn btn-gold" type="submit">Move my booking ${ICON.arrow}</button></div>
+</form>` : html`<div class="card"><p>There are no other trips open for booking with ${r.travelers_count} seat${r.travelers_count === 1 ? '' : 's'} right now. Please contact us at <a href="mailto:business@globaltradetravel.com" style="color:#8a6420">business@globaltradetravel.com</a>.</p></div>`}`);
 }

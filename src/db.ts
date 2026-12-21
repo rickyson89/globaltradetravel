@@ -20,6 +20,7 @@ export interface Reservation {
   paid_cents: number; created_at: string; deposit_paid_at: string | null; finance_charge_cents: number;
   finance_assessed_at: string | null; cancelled_at: string | null; notes: string | null; refunded_cents: number;
   visa_unit_cents: number; flight_unit_cents: number; visa_count: number; flight_count: number; addons_cents: number;
+  interest_months: number; transfers: number;
 }
 export interface Traveler {
   id: number; reservation_id: number; position: number; first_name: string; last_name: string; email: string | null; phone: string | null;
@@ -55,6 +56,18 @@ export async function tripSeatsTaken(db: D1Database, tripId: number): Promise<nu
     WHERE trip_id = ? AND (status IN ('deposit_paid','paid_in_full')
       OR (status = 'pending_payment' AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ','now','-60 minutes')))`).bind(tripId).first<{ n: number }>();
   return r?.n ?? 0;
+}
+
+/** Bookable prices for a trip with seats left (the smaller of the price's own limit and the trip-wide limit; null = no limit). */
+export async function packagesWithSeats(db: D1Database, tripId: number): Promise<{ pkg: Package; left: number | null }[]> {
+  const pkgs = await packagesFor(db, tripId);
+  const trip = await db.prepare('SELECT capacity FROM trips WHERE id=?').bind(tripId).first<{ capacity: number | null }>();
+  const tripLeft = trip?.capacity == null ? null : Math.max(0, trip.capacity - (await tripSeatsTaken(db, tripId)));
+  return Promise.all(pkgs.map(async (pkg) => {
+    const own = pkg.capacity == null ? null : Math.max(0, pkg.capacity - (await seatsTaken(db, pkg.id)));
+    const left = own === null ? tripLeft : tripLeft === null ? own : Math.min(own, tripLeft);
+    return { pkg, left };
+  }));
 }
 
 /** Online booking closes this many days before departure. */

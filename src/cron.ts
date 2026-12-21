@@ -31,10 +31,10 @@ export async function runDaily(env: Bindings, nowMs = Date.now()) {
     if (f.balance_cents <= 0) continue;
 
     // 14 days before the interest-free period ends
-    if (r.deposit_paid_at && !r.finance_assessed_at) {
+    if (r.deposit_paid_at && !r.interest_months) {
       const ends = Date.parse(r.deposit_paid_at) + INTEREST_FREE_DAYS * DAY;
       if (ends - nowMs <= 14 * DAY && ends > nowMs) await once(env, `if14:${r.code}`, () => notify.reminder(env, origin, r, 'Your interest-free period ends soon', 'Interest-free period ending',
-        `Your interest-free period ends on ${isoDate(ends)}. Pay your remaining balance of ${money(f.balance_cents)} by then to avoid a one-time 5% finance charge on the unpaid amount.`));
+        `Your interest-free period ends on ${isoDate(ends)}. Pay your remaining balance of ${money(f.balance_cents)} by then to avoid interest. After that date, interest of 7% a year is added monthly on the amount still owed.`));
     }
     if (f.balance_due_date) {
       const due = Date.parse(f.balance_due_date + 'T00:00:00Z');

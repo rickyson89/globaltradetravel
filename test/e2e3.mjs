@@ -12,7 +12,7 @@ const cron = () => fetch(B + '/cdn-cgi/handler/scheduled?cron=0+15+*+*+*');
 const fall = sql("SELECT id FROM trips WHERE slug='fall-canton-fair-2027'")[0].id;
 const pkg = sql(`SELECT id FROM packages WHERE trip_id=${fall}`)[0].id;
 // The trip is now 40 days out, inside the 60-day booking cutoff: open it briefly to make the test bookings.
-const orig = sql(`SELECT start_date, end_date FROM trips WHERE id=${fall}`)[0];
+const orig = { start_date: new Date(Date.now() + 70 * 86400000).toISOString().slice(0, 10) }; // balance due (60 days before) falls 10 days from now
 const early = new Date(Date.now() + 120 * 86400000).toISOString().slice(0, 10);
 const book = async (o) => { sql(`UPDATE trips SET start_date='${early}' WHERE id=${fall}`); const r = await post('/book/fall-canton-fair-2027/', o); sql(`UPDATE trips SET start_date='${orig.start_date}' WHERE id=${fall}`); return r; };
 await book({ package_id: String(pkg), travelers: '1', email: 'remind@example.com', phone: '5551112222', pay_option: 'deposit', agree: '1', t0_first_name: 'Rita', t0_last_name: 'Reminder' });

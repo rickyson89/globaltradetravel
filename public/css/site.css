@@ -248,3 +248,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:14px}
 .traveler[hidden]{display:none}
 section[id]{scroll-margin-top:96px}
 @media (max-width:900px){.portal-grid .aside{order:-1}}
+
+.dep-opts .chip{display:inline-flex;gap:6px;align-items:center;border:1px solid #cfc6b4;border-radius:999px;padding:7px 14px;font-weight:600;color:#0b1d35;background:#fff}
+.dep-opts .chip:has(input:checked){border-color:#c89a3c;background:#faf3e2}
+.dep-opts .chip input{accent-color:#c89a3c}

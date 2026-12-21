@@ -58,3 +58,14 @@ export async function travelStatusChanged(env: MailEnv, origin: string, r: Reser
 export async function reminder(env: MailEnv, origin: string, r: Reservation, subject: string, title: string, message: string) {
   return sendMail(env, r.lead_email, `${subject} (${r.code})`, emailFrame(env, title, `${hi(r.lead_name)}<p>${escape(message)}</p>`, portal(origin, r.code)));
 }
+
+export async function tripTransferred(env: MailEnv, origin: string, r: Reservation, fromTitle: string, toTitle: string, balance: number) {
+  const body = `${hi(r.lead_name)}<p>Your booking has been moved to a different trip.</p>
+${rows([['Reservation', r.code], ['From', fromTitle], ['To', toTitle], ['New total', money(r.total_cents + r.finance_charge_cents)], ['Paid so far', money(r.paid_cents)], ['Remaining balance', money(balance)]])}
+<p>Your travelers, documents and payments stay with your reservation. Payments are non-refundable.</p>`;
+  const sent = await sendMail(env, r.lead_email, `Trip changed — ${toTitle} (${r.code})`, emailFrame(env, 'Your trip was changed', body, portal(origin, r.code)));
+  if (env.STAFF_EMAIL) await sendMail(env, env.STAFF_EMAIL, `${r.environment === 'test' ? '[TEST] ' : ''}Trip transfer ${r.code}: ${fromTitle} → ${toTitle}`,
+    emailFrame(env, 'Trip transfer', `<p>${escape(r.lead_name)} (${escape(r.lead_email)}) moved ${escape(r.code)} from ${escape(fromTitle)} to ${escape(toTitle)}.</p>${rows([['Travelers', String(r.travelers_count)], ['New total', money(r.total_cents + r.finance_charge_cents)], ['Remaining balance', money(balance)]])}`,
+      { label: 'Open in GTT Manager', url: `${origin}/admin/reservations/${r.code}` }), r.lead_email);
+  return sent;
+}

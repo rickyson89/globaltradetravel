@@ -38,7 +38,7 @@ async function counts(c: AC): Promise<v.Counts> {
   const r = await c.env.DB.prepare(`SELECT
     (SELECT COUNT(*) FROM documents d JOIN reservations r ON r.id=d.reservation_id WHERE d.status='uploaded' AND r.status IN ('deposit_paid','paid_in_full')) AS review,
     (SELECT COUNT(*) FROM reservations r JOIN trips t ON t.id=r.trip_id WHERE r.status='deposit_paid' AND t.start_date IS NOT NULL
-       AND date(t.start_date,'-30 days') <= date('now','+30 days')) AS due`).first<v.Counts>();
+       AND date(t.start_date,'-60 days') <= date('now','+30 days')) AS due`).first<v.Counts>();
   return r || { review: 0, due: 0 };
 }
 
@@ -102,9 +102,9 @@ admin.get('/', async (c) => {
   const [review, due, noDocs, recent, upcoming] = await Promise.all([
     DB.prepare(`SELECT d.traveler_id, d.doc_type, t.first_name, t.last_name, r.code, r.environment FROM documents d JOIN travelers t ON t.id=d.traveler_id JOIN reservations r ON r.id=d.reservation_id
       WHERE d.status='uploaded' AND r.status IN ('deposit_paid','paid_in_full') ORDER BY d.uploaded_at`).all(),
-    DB.prepare(`SELECT r.code, r.lead_name, r.environment, MAX(0, r.total_cents + r.finance_charge_cents - r.paid_cents - r.refunded_cents) AS balance, date(t.start_date,'-30 days') AS due_date,
-        date(t.start_date,'-30 days') < date('now') AS overdue
-      FROM reservations r JOIN trips t ON t.id=r.trip_id WHERE r.status='deposit_paid' AND t.start_date IS NOT NULL AND date(t.start_date,'-30 days') <= date('now','+30 days') ORDER BY due_date`).all(),
+    DB.prepare(`SELECT r.code, r.lead_name, r.environment, MAX(0, r.total_cents + r.finance_charge_cents - r.paid_cents - r.refunded_cents) AS balance, date(t.start_date,'-60 days') AS due_date,
+        date(t.start_date,'-60 days') < date('now') AS overdue
+      FROM reservations r JOIN trips t ON t.id=r.trip_id WHERE r.status='deposit_paid' AND t.start_date IS NOT NULL AND date(t.start_date,'-60 days') <= date('now','+30 days') ORDER BY due_date`).all(),
     DB.prepare(`SELECT r.code, r.lead_name, r.environment, t.title AS trip_title FROM reservations r JOIN trips t ON t.id=r.trip_id
       WHERE r.status IN ('deposit_paid','paid_in_full') AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.reservation_id=r.id) ORDER BY r.id`).all(),
     DB.prepare(`SELECT r.*, t.title AS trip_title FROM reservations r JOIN trips t ON t.id=r.trip_id ORDER BY r.id DESC LIMIT 10`).all<any>(),
@@ -540,7 +540,7 @@ admin.post('/trips/:id/packages/:pid?', adminOnly, async (c) => {
   const pid = c.req.param('pid') ? Number(c.req.param('pid')) : null;
   const f = await c.req.parseBody();
   const price = parseMoney(String(f.price ?? '')), discount = parseMoney(String(f.discount ?? '0')), services = parseMoney(String(f.services ?? '0'));
-  const dep = Number(f.deposit_pct), cap = String(f.capacity ?? '').trim() === '' ? null : Number(f.capacity);
+  const dep = f.deposit_pct === undefined || f.deposit_pct === '' ? 25 : Number(f.deposit_pct), cap = String(f.capacity ?? '').trim() === '' ? null : Number(f.capacity);
   const name = clean(f.name, 80);
   const back = async (e: string) => v.tripForm(c.get('me'), await c.env.DB.prepare('SELECT * FROM trips WHERE id=?').bind(tripId).first<db.Trip>(), await db.packagesFor(c.env.DB, tripId, false), await counts(c), { err: e });
   if (!name) return back('Please give the package a name.');

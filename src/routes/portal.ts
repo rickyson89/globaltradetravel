@@ -8,6 +8,7 @@ import { financeState, assessFinanceIfDue, MIN_INSTALLMENT_CENTS } from '../fina
 import { parseMoney } from '../pricing';
 import { ALLOWED_MIME, MAX_FILE_BYTES, sniff, storeFile, readFile, safeFileName } from '../docs';
 import * as notify from '../notify';
+import { transferDeadline, transferOptions, applyTransfer, TRANSFER_CUTOFF_DAYS } from '../transfer';
 
 const portal = new Hono<Env>();
 
@@ -25,6 +26,7 @@ const MESSAGES: Record<string, { ok?: string; err?: string }> = {
   nopay: { err: 'Online payment is not available right now. Please contact us.' },
   payfail: { err: 'We could not start the secure payment. Please try again in a minute.' },
   contactmissing: { err: 'Please enter a name and phone number for the emergency contact.' },
+  transferred: { ok: 'Your booking was moved to the new trip.' },
 };
 
 async function signedInEmail(c: C): Promise<string | null> {
@@ -128,7 +130,36 @@ portal.get('/r/:code', async (c) => {
     r, trip: trip!, pkgName: pkg?.name || '', f: await stateFor(c, r, trip!.start_date),
     travelers: travelers.results.map((t) => ({ ...t, docs: docs.results.filter((d) => d.traveler_id === t.id) })),
     payments: payments.results, refunds: refunds.results, canPayOnline: !!stripe(c.env), flash: MESSAGES[c.req.query('m') || ''],
+    canTransfer: transferDeadline(r, trip!),
   });
+});
+
+// ---------- change to a different trip ----------
+portal.get('/r/:code/transfer', async (c) => {
+  const own = await ownReservation(c);
+  if (own instanceof Response) return own;
+  const trip = (await c.env.DB.prepare('SELECT * FROM trips WHERE id=?').bind(own.r.trip_id).first<db.Trip>())!;
+  const deadline = transferDeadline(own.r, trip);
+  if (!deadline) return c.redirect(`/portal/r/${own.r.code}?m=locked`, 303);
+  return views.transferPage(own.r, trip, deadline, await transferOptions(c.env.DB, own.r), TRANSFER_CUTOFF_DAYS);
+});
+
+portal.post('/r/:code/transfer', async (c) => {
+  const own = await ownReservation(c);
+  if (own instanceof Response) return own;
+  const f = await c.req.parseBody();
+  const fromTrip = (await c.env.DB.prepare('SELECT * FROM trips WHERE id=?').bind(own.r.trip_id).first<db.Trip>())!;
+  const deadline = transferDeadline(own.r, fromTrip);
+  if (!deadline) return c.redirect(`/portal/r/${own.r.code}?m=locked`, 303);
+  const opts = await transferOptions(c.env.DB, own.r);
+  if (f.agree !== '1') return views.transferPage(own.r, fromTrip, deadline, opts, TRANSFER_CUTOFF_DAYS, 'Please confirm that you understand payments are non-refundable.');
+  const err = await applyTransfer(c.env.DB, own.r, fromTrip, Number(f.package_id), `traveler ${own.email}`);
+  if (err) return views.transferPage(own.r, fromTrip, deadline, await transferOptions(c.env.DB, own.r), TRANSFER_CUTOFF_DAYS, err);
+  const r = (await c.env.DB.prepare('SELECT * FROM reservations WHERE id=?').bind(own.r.id).first<db.Reservation>())!;
+  const toTrip = (await c.env.DB.prepare('SELECT * FROM trips WHERE id=?').bind(r.trip_id).first<db.Trip>())!;
+  const st = await stateFor(c, r, toTrip.start_date);
+  c.executionCtx.waitUntil(notify.tripTransferred(c.env, site(c), r, fromTrip.title, toTrip.title, st.balance_cents));
+  return c.redirect(`/portal/r/${r.code}?m=transferred`, 303);
 });
 
 portal.post('/r/:code/pay', async (c) => {

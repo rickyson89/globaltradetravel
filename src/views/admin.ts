@@ -112,7 +112,7 @@ ${d.stripeEnv === 'test' ? html`<div class="alert info" style="margin-bottom:16p
   <div class="card"><h2>Documents to review <span class="badge">${d.review.length}</span></h2>
     ${d.review.length ? html`<ul class="attn">${d.review.slice(0, 12).map((x) => html`<li>${link(`/admin/reservations/${x.code}#t${x.traveler_id}`, `${x.first_name} ${x.last_name}`)} — ${DOC_TYPES[x.doc_type]?.label || x.doc_type}<span class="muted"> · ${x.code}</span>${envTag(x.environment)}</li>`)}</ul>` : html`<p class="muted">Nothing waiting.</p>`}
   </div>
-  <div class="card"><h2>Balances due within 30 days <span class="badge">${d.due.length}</span></h2>
+  <div class="card"><h2>Balances due within 30 days (60 days before departure) <span class="badge">${d.due.length}</span></h2>
     ${d.due.length ? html`<ul class="attn">${d.due.slice(0, 12).map((x) => html`<li>${link(`/admin/reservations/${x.code}`, x.code)} ${x.lead_name} — <strong>${money(x.balance)}</strong> <span class="muted">due ${fmtDate(x.due_date)}</span>${x.overdue ? html` <span class="st cancelled">overdue</span>` : ''}${envTag(x.environment)}</li>`)}</ul>` : html`<p class="muted">No balances coming due.</p>`}
   </div>
   <div class="card"><h2>Confirmed, no documents requested yet <span class="badge">${d.noDocs.length}</span></h2>
@@ -225,12 +225,14 @@ export function reservationDetail(me: Me, d: ResData, flash: Flash, counts: Coun
     ${r.addons_cents ? html`<div class="sumrow"><span>Subtotal</span><span>${money(r.subtotal_cents)}</span></div>` : ''}
     <div class="sumrow"><span>Tax (${r.tax_rate_bp / 100}%)</span><span>${money(r.tax_cents)}</span></div>
     <div class="sumrow"><span>Trip total</span><span>${money(r.total_cents)}</span></div>
-    ${r.finance_charge_cents ? html`<div class="sumrow"><span>Finance charge (5%, ${(r.finance_assessed_at || '').slice(0, 10)})</span><span>${money(r.finance_charge_cents)}</span></div>` : ''}
+    ${r.finance_charge_cents ? html`<div class="sumrow"><span>Interest, 7% APR (${r.interest_months} month${r.interest_months === 1 ? '' : 's'}, last ${(r.finance_assessed_at || '').slice(0, 10)})</span><span>${money(r.finance_charge_cents)}</span></div>` : ''}
     <div class="sumrow total"><span>Amount due</span><span>${money(f.amount_due_cents)}</span></div>
     <div class="sumrow"><span>Paid (net of refunds)</span><strong>${money(r.paid_cents)}</strong></div>
     <div class="sumrow"><span>Balance</span><strong>${money(f.balance_cents)}</strong></div>
     <div class="sumrow"><span>Deposit (${r.deposit_pct}%)</span><span>${money(r.deposit_cents)}${r.deposit_paid_at ? ` · received ${r.deposit_paid_at.slice(0, 10)}` : ''}</span></div>
-    ${f.interest_free_until && !r.finance_charge_cents && f.balance_cents ? html`<div class="sumrow"><span>Interest-free until</span><span>${fmtDate(f.interest_free_until)} <span class="muted">(5% would be ${money(f.finance_pending_cents)} today)</span></span></div>` : ''}
+    ${f.interest_free_until && f.in_interest_free && f.balance_cents ? html`<div class="sumrow"><span>Interest-free until</span><span>${fmtDate(f.interest_free_until)}</span></div>` : ''}
+    ${f.next_interest_date && f.balance_cents ? html`<div class="sumrow"><span>Next interest</span><span>${fmtDate(f.next_interest_date)} <span class="muted">(about ${money(f.next_interest_cents)} on today's balance)</span></span></div>` : ''}
+    ${r.transfers ? html`<div class="sumrow"><span>Trip transfers</span><span>${r.transfers}</span></div>` : ''}
     ${f.balance_due_date ? html`<div class="sumrow"><span>Balance due</span><span>${fmtDate(f.balance_due_date)}${f.overdue ? html` <span class="st cancelled">overdue</span>` : ''}</span></div>` : ''}
     <div class="sumrow"><span>Installments used</span><span>${f.installments_paid} of 18</span></div>
   </div>
@@ -394,7 +396,7 @@ ${[...pkgs, null].map((p) => html`
   <label class="f">Price ($)<input name="price" required inputmode="decimal" value="${p ? dollars(p.price_cents) : ''}"></label>
   <label class="f">Discount ($)<input name="discount" inputmode="decimal" value="${p ? dollars(p.discount_cents) : '0'}"></label></div>
   <div class="row3"><label class="f">Services ($)<input name="services" inputmode="decimal" value="${p ? dollars(p.services_cents) : '0'}"></label>
-  <label class="f">Deposit %<input type="number" name="deposit_pct" min="1" max="100" value="${String(p?.deposit_pct ?? 25)}"></label>
+  <div class="f"><span>Deposit</span><span class="muted" style="padding-top:10px">Traveler chooses 10%, 15%, 25% or 50%</span></div>
   <label class="f">Seats (blank = unlimited)<input type="number" name="capacity" min="0" value="${p?.capacity == null ? '' : String(p.capacity)}"></label></div>
   <label class="f">Description (optional)<input name="description" maxlength="200" value="${p?.description || ''}"></label>
   <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><label class="check"><input type="checkbox" name="active" value="1" ${!p || p.active ? raw('checked') : ''}> Bookable</label>
