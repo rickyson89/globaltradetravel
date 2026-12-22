@@ -1,7 +1,7 @@
 // One place for every price calculation. All amounts are integer cents.
 // Rule (from the GTT spec): per traveler = price − discount + services;
 // subtotal = that × travelers + additional services (visa, flights); tax on the subtotal;
-// deposit = deposit% of the total.
+// service fee = 3% of (subtotal + tax); deposit = deposit% of the total.
 
 export interface PackagePrice {
   price_cents: number;
@@ -27,6 +27,8 @@ export interface Quote {
   visa_count: number;
   flight_count: number;
   addons_cents: number;
+  service_fee_bp: number;
+  service_fee_cents: number;
 }
 
 /** Additional services chosen at booking: how many travelers took each, at what price per traveler. */
@@ -51,7 +53,7 @@ export function validAirports(codes: string[]): boolean {
   return codes.length === 3 && new Set(codes).size === 3 && codes.every((c) => c in AIRPORTS);
 }
 
-export function quote(pkg: PackagePrice, travelers: number, taxRateBp: number, addons: Addons = NO_ADDONS): Quote {
+export function quote(pkg: PackagePrice, travelers: number, taxRateBp: number, addons: Addons = NO_ADDONS, serviceFeeBp = 0): Quote {
   if (!Number.isInteger(travelers) || travelers < 1 || travelers > 20) throw new Error('Invalid number of travelers');
   const discount = Math.min(pkg.discount_cents, pkg.price_cents);
   const unit = pkg.price_cents - discount + pkg.services_cents;
@@ -59,7 +61,8 @@ export function quote(pkg: PackagePrice, travelers: number, taxRateBp: number, a
   const addonsTotal = addons.visa_unit_cents * addons.visa_count + addons.flight_unit_cents * addons.flight_count;
   const subtotal = unit * travelers + addonsTotal;
   const tax = Math.round((subtotal * taxRateBp) / 10000);
-  const total = subtotal + tax;
+  const fee = Math.round(((subtotal + tax) * serviceFeeBp) / 10000); // Booking & Payment Service Fee on trip + tax
+  const total = subtotal + tax + fee;
   const deposit = Math.round((total * pkg.deposit_pct) / 100);
   return {
     travelers,
@@ -78,6 +81,8 @@ export function quote(pkg: PackagePrice, travelers: number, taxRateBp: number, a
     visa_count: addons.visa_count,
     flight_count: addons.flight_count,
     addons_cents: addonsTotal,
+    service_fee_bp: serviceFeeBp,
+    service_fee_cents: fee,
   };
 }
 

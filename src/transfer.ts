@@ -23,7 +23,7 @@ export interface TransferOption {
 export function priceOn(r: db.Reservation, pkg: db.Package): { q: Quote; newTotal: number; keptForNoRefund: number } {
   const q = quote({ ...pkg, deposit_pct: r.deposit_pct }, r.travelers_count, r.tax_rate_bp, {
     visa_unit_cents: r.visa_unit_cents, visa_count: r.visa_count, flight_unit_cents: r.flight_unit_cents, flight_count: r.flight_count,
-  });
+  }, r.service_fee_bp);
   const received = r.paid_cents + (r.refunded_cents || 0);
   const newTotal = Math.max(q.total_cents, received);
   return { q, newTotal, keptForNoRefund: newTotal - q.total_cents };
@@ -51,11 +51,11 @@ export async function applyTransfer(d1: D1Database, r: db.Reservation, fromTrip:
   const { quote: q, newTotal } = opt;
   const finance = r.finance_charge_cents;
   const res = await d1.prepare(`UPDATE reservations SET trip_id=?, package_id=?, unit_price_cents=?, unit_discount_cents=?, unit_services_cents=?,
-      subtotal_cents=?, tax_cents=?, total_cents=?, deposit_cents=?, transfers=transfers+1,
+      subtotal_cents=?, tax_cents=?, service_fee_cents=?, total_cents=?, deposit_cents=?, transfers=transfers+1,
       status = CASE WHEN paid_cents + refunded_cents >= ? THEN 'paid_in_full' ELSE 'deposit_paid' END,
       updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')
     WHERE id=? AND trip_id=? AND status IN ('deposit_paid','paid_in_full')`)
-    .bind(opt.trip.id, opt.pkg.id, q.unit_price_cents, q.unit_discount_cents, q.unit_services_cents, q.subtotal_cents, q.tax_cents, newTotal,
+    .bind(opt.trip.id, opt.pkg.id, q.unit_price_cents, q.unit_discount_cents, q.unit_services_cents, q.subtotal_cents, q.tax_cents, q.service_fee_cents, newTotal,
       Math.min(q.deposit_cents, newTotal), newTotal + finance, r.id, r.trip_id).run();
   if ((res.meta?.changes ?? 0) === 0) return 'This booking changed in the meantime. Please reload and try again.';
   const note = `Moved from "${fromTrip.title}" to "${opt.trip.title}" (${opt.pkg.name}). Total ${(r.total_cents / 100).toFixed(2)} → ${(newTotal / 100).toFixed(2)}`

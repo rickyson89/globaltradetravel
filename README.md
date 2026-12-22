@@ -68,7 +68,10 @@ cp .dev.vars.example .dev.vars        # fill in values
 npx wrangler d1 migrations apply globaltradetravel --local
 node test/fake-services.mjs &          # fake Stripe + Resend on :8788
 npx wrangler dev                       # http://127.0.0.1:8787
-./test/reset.sh && node test/e2e.mjs && node test/e2e2.mjs && node test/e2e3.mjs && ./test/reset.sh && node test/e2e4.mjs && ./test/reset.sh && node test/e2e5.mjs   # 244 end-to-end checks
+# with SERVICE_FEE_BP="0" in .dev.vars (these tests' amounts have no service fee):
+./test/reset.sh && node test/e2e.mjs && node test/e2e2.mjs && node test/e2e3.mjs && ./test/reset.sh && node test/e2e4.mjs && ./test/reset.sh && node test/e2e5.mjs
+# then set SERVICE_FEE_BP="300", restart wrangler dev, and:
+./test/reset.sh && node test/e2e6.mjs        # 283 end-to-end checks in total
                                        # (e2e3 needs `wrangler dev --test-scheduled`)
 ```
 

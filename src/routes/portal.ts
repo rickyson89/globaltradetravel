@@ -9,6 +9,7 @@ import { parseMoney } from '../pricing';
 import { ALLOWED_MIME, MAX_FILE_BYTES, sniff, storeFile, readFile, safeFileName } from '../docs';
 import * as notify from '../notify';
 import { transferDeadline, transferOptions, applyTransfer, TRANSFER_CUTOFF_DAYS } from '../transfer';
+import * as autopay from '../autopay';
 
 const portal = new Hono<Env>();
 
@@ -22,11 +23,16 @@ const MESSAGES: Record<string, { ok?: string; err?: string }> = {
   badfile: { err: 'Please upload a PDF or a photo (JPG, PNG, WEBP or HEIC).' },
   nofile: { err: 'Please choose a file to upload.' },
   locked: { err: 'This can no longer be changed online. Please contact us.' },
-  amount: { err: 'Please enter a valid amount.' },
+  amount: { err: 'Please enter an amount of at least $50 and no more than your balance. A balance of $50 or less must be paid in full.' },
   nopay: { err: 'Online payment is not available right now. Please contact us.' },
   payfail: { err: 'We could not start the secure payment. Please try again in a minute.' },
   contactmissing: { err: 'Please enter a name and phone number for the emergency contact.' },
   transferred: { ok: 'Your booking was moved to the new trip.' },
+  autopay_on: { ok: 'Automatic payments are on. We emailed you the schedule.' },
+  autopay_pending: { ok: 'Stripe is still confirming your card. Refresh in a moment.' },
+  autopay_changed: { ok: 'Your automatic payments were updated.' },
+  autopay_off: { ok: 'Automatic payments are off. You can pay in the portal anytime.' },
+  autopay_err: { err: 'We could not set up automatic payments. Please try again or contact us.' },
 };
 
 async function signedInEmail(c: C): Promise<string | null> {
@@ -131,7 +137,63 @@ portal.get('/r/:code', async (c) => {
     travelers: travelers.results.map((t) => ({ ...t, docs: docs.results.filter((d) => d.traveler_id === t.id) })),
     payments: payments.results, refunds: refunds.results, canPayOnline: !!stripe(c.env), flash: MESSAGES[c.req.query('m') || ''],
     canTransfer: transferDeadline(r, trip!),
+    autopay: await autopayView(c, r),
   });
+});
+
+async function autopayView(c: C, r: db.Reservation): Promise<views.AutopayView | null> {
+  if (r.status !== 'deposit_paid' && r.status !== 'paid_in_full') return null;
+  const plan = await autopay.getPlan(c.env.DB, r.id);
+  const trip = (await c.env.DB.prepare('SELECT start_date FROM trips WHERE id=?').bind(r.trip_id).first<{ start_date: string | null }>())!;
+  const f = await stateFor(c, r, trip.start_date);
+  const lim = autopay.planLimits(f);
+  const left = plan ? Math.max(1, plan.payments_planned - plan.payments_made) : 0;
+  return { plan, limits: lim, balance: f.balance_cents, nextAmount: plan ? autopay.nextAmount(plan, f) : 0, left, available: !!stripe(c.env) };
+}
+
+// ---------- automatic payments ----------
+portal.post('/r/:code/autopay', async (c) => {
+  const own = await ownReservation(c);
+  if (own instanceof Response) return own;
+  if (!['deposit_paid'].includes(own.r.status)) return c.redirect(`/portal/r/${own.r.code}?m=locked`, 303);
+  const f = await c.req.parseBody();
+  const count = f.count === undefined || f.count === '' ? null : Number(f.count);
+  try {
+    const out = await autopay.startSetup(c.env, site(c), own.r, count);
+    if ('error' in out) return c.redirect(`/portal/r/${own.r.code}?m=autopay_err`, 303);
+    return c.redirect(out.url, 303);
+  } catch (e) {
+    await db.log(c.env.DB, 'system', 'autopay_setup_failed', own.r.code, String(e).slice(0, 300));
+    return c.redirect(`/portal/r/${own.r.code}?m=autopay_err`, 303);
+  }
+});
+
+portal.get('/r/:code/autopay/done', async (c) => {
+  const own = await ownReservation(c);
+  if (own instanceof Response) return own;
+  const id = c.req.query('session_id') || '';
+  const plan = await autopay.getPlan(c.env.DB, own.r.id);
+  if (!plan || plan.setup_session !== id) return c.redirect(`/portal/r/${own.r.code}`, 303);
+  try {
+    const out = await autopay.completeSetup(c.env, site(c), id);
+    return c.redirect(`/portal/r/${own.r.code}?m=${out.ok ? 'autopay_on' : 'autopay_pending'}`, 303);
+  } catch {
+    return c.redirect(`/portal/r/${own.r.code}?m=autopay_pending`, 303);
+  }
+});
+
+portal.post('/r/:code/autopay/count', async (c) => {
+  const own = await ownReservation(c);
+  if (own instanceof Response) return own;
+  const err = await autopay.changeCount(c.env, own.r, Number((await c.req.parseBody()).count));
+  return c.redirect(`/portal/r/${own.r.code}?m=${err ? 'autopay_err' : 'autopay_changed'}`, 303);
+});
+
+portal.post('/r/:code/autopay/off', async (c) => {
+  const own = await ownReservation(c);
+  if (own instanceof Response) return own;
+  await autopay.turnOff(c.env, own.r, `traveler ${own.email}`);
+  return c.redirect(`/portal/r/${own.r.code}?m=autopay_off`, 303);
 });
 
 // ---------- change to a different trip ----------
@@ -175,7 +237,7 @@ portal.post('/r/:code/pay', async (c) => {
   if (f.balance_cents <= 0) return back('paid');
   const fd = await c.req.parseBody();
   let amount = f.balance_cents;
-  if (fd.mode === 'custom' && !f.last_installment) {
+  if (fd.mode === 'custom' && !f.last_installment && f.balance_cents > MIN_INSTALLMENT_CENTS) {
     const a = parseMoney(String(fd.amount ?? ''));
     if (a == null || a < Math.min(MIN_INSTALLMENT_CENTS, f.balance_cents) || a > f.balance_cents) return back('amount');
     amount = a;

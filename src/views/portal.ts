@@ -3,9 +3,10 @@ import { page, ICON, dateRange, fmtDate } from './layout';
 import { money, AIRPORTS } from '../pricing';
 import { json } from '../db';
 import { DOC_TYPES, DOC_STATUS, VISA_STATUS, FLIGHT_STATUS } from '../docs';
-import type { FinanceState } from '../finance';
+import { MIN_INSTALLMENT_CENTS as MIN_PAY, type FinanceState } from '../finance';
 import type { Reservation, Trip, Traveler } from '../db';
 import type { TransferOption } from '../transfer';
+import type { Plan } from '../autopay';
 
 const portalPage = (title: string, body: Raw, signedIn = true) => {
   const r = page({ title: `${title} — Traveler Portal`, noindex: true }, html`
@@ -70,6 +71,41 @@ export interface PortalReservation {
   r: Reservation; trip: Trip; pkgName: string; f: FinanceState; travelers: (Traveler & { docs: any[] })[];
   payments: any[]; refunds: any[]; canPayOnline: boolean; flash?: { ok?: string; err?: string };
   canTransfer?: string | null; // last day a trip change is allowed (YYYY-MM-DD), or null
+  autopay?: AutopayView | null;
+}
+
+export interface AutopayView {
+  plan: Plan | null; limits: { first: string; day: number; max: number } | null; balance: number; nextAmount: number; left: number; available: boolean;
+}
+
+const countSelect = (name: string, max: number, selected: number, balance: number) => html`<select name="${name}" class="ap-count" data-balance="${balance}" style="font:inherit;padding:10px;border:1px solid #cfc6b4;border-radius:8px">
+  ${Array.from({ length: max }, (_, i) => i + 1).map((n) => html`<option value="${n}" ${n === selected ? raw('selected') : ''}>${n} payment${n === 1 ? '' : 's'} of about ${money(Math.round(balance / n))}</option>`)}</select>`;
+
+function autopayBox(code: string, a?: AutopayView | null): Raw | '' {
+  if (!a || !a.available) return '';
+  const p = a.plan;
+  const box = (inner: Raw) => html`<div style="border-top:1px solid #ece6da;margin-top:18px;padding-top:16px"><div class="eyebrow">Automatic payments</div>${inner}</div>`;
+  if (p && p.status === 'active') {
+    return box(html`
+      <p style="margin:8px 0 4px"><strong style="color:#0b1d35">On</strong> · ${p.card_label || 'Saved card'}</p>
+      ${p.last_error ? html`<div class="alert err" style="margin:8px 0">Last try didn't go through: ${p.last_error}. We'll try again on ${p.next_date ? fmtDate(p.next_date) : 'soon'}.</div>` : ''}
+      ${a.balance > 0 && p.next_date ? html`<p class="muted" style="margin:0">Next: <strong>${money(a.nextAmount)}</strong> on ${fmtDate(p.next_date)} · ${a.left} payment${a.left === 1 ? '' : 's'} left</p>` : ''}
+      ${a.limits ? html`<form method="post" action="/portal/r/${code}/autopay/count" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">${countSelect('count', a.limits.max, Math.min(a.left, a.limits.max), a.balance)}<button class="btn btn-outline mini" type="submit">Change</button></form>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <form method="post" action="/portal/r/${code}/autopay" style="margin:0"><button class="btn btn-outline mini" type="submit">Change card</button></form>
+        <form method="post" action="/portal/r/${code}/autopay/off" style="margin:0" onsubmit="return confirm('Turn off automatic payments?')"><button class="btn btn-outline mini" type="submit">Turn off</button></form>
+      </div>`);
+  }
+  if (a.balance <= 0) return '';
+  if (!a.limits) return box(html`<p class="muted" style="margin:8px 0 0">Less than a month is left before your balance is due, so please pay it here directly.</p>`);
+  return box(html`
+    ${p && p.status === 'failed' ? html`<div class="alert err" style="margin:8px 0">Automatic payments are paused after 3 failed tries${p.last_error ? `: ${p.last_error}` : ''}. Save a card to turn them back on.</div>` : ''}
+    <p class="muted" style="margin:8px 0 10px">Choose how many monthly payments you'd like and save a card. We charge it on the same day each month, starting ${fmtDate(a.limits.first)}. Paying extra here lowers the remaining payments.</p>
+    <form method="post" action="/portal/r/${code}/autopay" style="display:flex;flex-direction:column;gap:10px">
+      ${countSelect('count', a.limits.max, Math.min(a.limits.max, p ? Math.max(1, p.payments_planned - p.payments_made) : a.limits.max), a.balance)}
+      <button class="btn btn-navy" type="submit">Save a card and turn on</button>
+      <span class="muted" style="font-size:13px">Your card is saved securely by Stripe. You can change it or turn this off anytime.</span>
+    </form>`);
 }
 
 export function reservationPage(p: PortalReservation): Response {
@@ -85,10 +121,10 @@ export function reservationPage(p: PortalReservation): Response {
   const payForm = !closed && f.balance_cents > 0 && r.status !== 'pending_payment' ? (p.canPayOnline ? html`
     <form method="post" action="/portal/r/${r.code}/pay" style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
       <label class="choice"><input type="radio" name="mode" value="full" checked> <span><strong>Pay the full balance</strong> — ${money(f.balance_cents)}</span></label>
-      ${f.last_installment ? html`<p class="muted" style="margin:0">This is your last available installment, so it pays the full balance.</p>` : html`
+      ${f.last_installment ? html`<p class="muted" style="margin:0">This is your last available installment, so it pays the full balance.</p>` : f.balance_cents <= MIN_PAY ? html`<p class="muted" style="margin:0">Balances of $50 or less must be paid in full.</p>` : html`
       <label class="choice"><input type="radio" name="mode" value="custom"> <span style="flex:1"><strong>Pay another amount</strong>
         <span style="display:flex;gap:8px;align-items:center;margin-top:8px">$<input name="amount" inputmode="decimal" placeholder="${(f.min_payment_cents / 100).toFixed(0)}" style="font:inherit;padding:10px;border:1px solid #cfc6b4;border-radius:8px;width:160px" aria-label="Amount in dollars"></span>
-        <span class="muted">Minimum ${money(f.min_payment_cents)}. ${f.installments_left} installment${f.installments_left === 1 ? '' : 's'} left.</span></span></label>`}
+        <span class="muted">Minimum $50. A balance of $50 or less must be paid in full. ${f.installments_left} installment${f.installments_left === 1 ? '' : 's'} left.</span></span></label>`}
       <div><button class="btn btn-gold" type="submit">Continue to secure payment ${ICON.arrow}</button></div>
     </form>` : html`<div class="alert info" style="margin-top:14px">To make a payment, contact us at <a href="mailto:business@globaltradetravel.com" style="color:#6b4c14">business@globaltradetravel.com</a> or <a href="https://wa.me/19414679063" style="color:#6b4c14">WhatsApp</a>.</div>`) : '';
 
@@ -155,6 +191,7 @@ ${flashBox(p.flash)}
     <div class="sumrow"><span>Travelers</span><span>${r.travelers_count}</span></div>
     ${r.visa_count ? html`<div class="sumrow"><span>Visa Services × ${r.visa_count}</span><span>${money(r.visa_unit_cents * r.visa_count)}</span></div>` : ''}
     ${r.flight_count ? html`<div class="sumrow"><span>Flights × ${r.flight_count}</span><span>${money(r.flight_unit_cents * r.flight_count)}</span></div>` : ''}
+    ${r.service_fee_cents ? html`<div class="sumrow"><span>Booking &amp; Payment Service Fee</span><span>${money(r.service_fee_cents)}</span></div>` : ''}
     <div class="sumrow total"><span>Trip total</span><span>${money(r.total_cents)}</span></div>
     ${f.finance_charge_cents ? html`<div class="sumrow"><span>Interest (7% a year)</span><span>${money(f.finance_charge_cents)}</span></div>` : ''}
     <div class="sumrow"><span>Paid</span><span>${money(r.paid_cents)}</span></div>
@@ -167,7 +204,8 @@ ${flashBox(p.flash)}
     ${f.balance_cents > 0 && f.in_interest_free && f.interest_free_until ? html`<p class="muted" style="margin:0">Pay off the balance by ${fmtDate(f.interest_free_until)} to pay no interest. After that, interest of 7% a year is added monthly on the amount still owed.</p>` : ''}
     ${f.balance_cents > 0 && !f.in_interest_free && f.next_interest_date ? html`<p class="muted" style="margin:0">Interest of 7% a year is added monthly on the amount still owed. Next: ${fmtDate(f.next_interest_date)} (about ${money(f.next_interest_cents)}).</p>` : ''}
     ${p.canTransfer ? html`<p style="margin:14px 0 0"><a class="btn btn-outline" style="width:100%" href="/portal/r/${r.code}/transfer">Change to a different trip</a></p><p class="muted" style="margin:6px 0 0;font-size:14px">Available until ${fmtDate(p.canTransfer)}.</p>` : ''}
-    ${payForm}` : ''}
+    ${payForm}
+    ${autopayBox(r.code, p.autopay)}` : ''}
   </aside>
 </div>`);
 }

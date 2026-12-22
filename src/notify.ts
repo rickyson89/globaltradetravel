@@ -69,3 +69,28 @@ ${rows([['Reservation', r.code], ['From', fromTitle], ['To', toTitle], ['New tot
       { label: 'Open in GTT Manager', url: `${origin}/admin/reservations/${r.code}` }), r.lead_email);
   return sent;
 }
+
+export async function autopayOn(env: MailEnv, origin: string, r: Reservation, card: string, payments: number, nextDate: string, nextAmount: number) {
+  const body = `${hi(r.lead_name)}<p>Automatic payments are on for your reservation. We'll charge your saved card each month until your balance is paid.</p>
+${rows([['Reservation', r.code], ['Card', card], ['Payments left', String(payments)], ['Next payment', `${money(nextAmount)} on ${nextDate}`]])}
+<p>Extra payments you make in your Traveler Portal lower the remaining automatic payments. You can change your card or turn automatic payments off at any time in the portal.</p>`;
+  return sendMail(env, r.lead_email, `Automatic payments are on (${r.code})`, emailFrame(env, 'Automatic payments are on', body, portal(origin, r.code)));
+}
+
+export async function autopayFailed(env: MailEnv, origin: string, r: Reservation, amount: number, reason: string, retryDate: string) {
+  const body = `${hi(r.lead_name)}<p>Your automatic payment of <strong>${escape(money(amount))}</strong> didn't go through.</p>
+<p style="background:#fff8e6;padding:12px 14px;border-radius:8px">${escape(reason)}</p>
+<p>We'll try again on <strong>${escape(retryDate)}</strong>. To avoid another failed payment, update your card in your Traveler Portal (Automatic payments → Change card) or make a payment there now.</p>`;
+  return sendMail(env, r.lead_email, `Automatic payment didn't go through (${r.code})`, emailFrame(env, 'Payment didn\u2019t go through', body, portal(origin, r.code)));
+}
+
+export async function autopayStopped(env: MailEnv, origin: string, r: Reservation, amount: number, reason: string, balance: number) {
+  const body = `${hi(r.lead_name)}<p>We tried your automatic payment of <strong>${escape(money(amount))}</strong> three times and it didn't go through, so automatic payments are now paused.</p>
+<p style="background:#fff8e6;padding:12px 14px;border-radius:8px">${escape(reason)}</p>
+<p>Your remaining balance is <strong>${escape(money(balance))}</strong>. Please update your card to turn automatic payments back on, or make a payment in your Traveler Portal.</p>`;
+  const sent = await sendMail(env, r.lead_email, `Automatic payments paused (${r.code})`, emailFrame(env, 'Automatic payments paused', body, portal(origin, r.code)));
+  if (env.STAFF_EMAIL) await sendMail(env, env.STAFF_EMAIL, `${r.environment === 'test' ? '[TEST] ' : ''}Autopay stopped after 3 failed tries — ${r.code}`,
+    emailFrame(env, 'Automatic payments stopped', `<p>${escape(r.lead_name)} (${escape(r.lead_email)}): ${escape(money(amount))} failed 3 times (${escape(reason)}). Balance ${escape(money(balance))}. Consider reaching out.</p>`,
+      { label: 'Open in GTT Manager', url: `${origin}/admin/reservations/${r.code}` }), r.lead_email);
+  return sent;
+}

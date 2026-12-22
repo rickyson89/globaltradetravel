@@ -57,6 +57,31 @@ export class Stripe {
     }, p.idempotencyKey);
   }
 
+  // ---------- automatic payments (saved card) ----------
+  createCustomer(p: { email: string; name: string; metadata: Record<string, string>; idempotencyKey: string }) {
+    return this.call('POST', '/v1/customers', { email: p.email, name: p.name, metadata: p.metadata }, p.idempotencyKey);
+  }
+
+  /** Stripe-hosted page where the traveler saves a card for automatic payments (no charge). */
+  createSetupSession(p: { customer: string; success_url: string; cancel_url: string; metadata: Record<string, string>; idempotencyKey: string }) {
+    return this.call('POST', '/v1/checkout/sessions', {
+      mode: 'setup', customer: p.customer, currency: 'usd', payment_method_types: { 0: 'card' },
+      success_url: p.success_url, cancel_url: p.cancel_url, metadata: p.metadata, setup_intent_data: { metadata: p.metadata },
+      client_reference_id: p.metadata.reservation_code,
+    }, p.idempotencyKey);
+  }
+
+  retrieveSetupIntent(id: string) { return this.call('GET', `/v1/setup_intents/${encodeURIComponent(id)}`); }
+  retrievePaymentMethod(id: string) { return this.call('GET', `/v1/payment_methods/${encodeURIComponent(id)}`); }
+
+  /** Charges a saved card without the traveler present. Throws with Stripe's message if the card is declined. */
+  chargeSavedCard(p: { amount_cents: number; customer: string; payment_method: string; description: string; metadata: Record<string, string>; idempotencyKey: string }) {
+    return this.call('POST', '/v1/payment_intents', {
+      amount: p.amount_cents, currency: 'usd', customer: p.customer, payment_method: p.payment_method,
+      payment_method_types: { 0: 'card' }, off_session: 'true', confirm: 'true', description: p.description, metadata: p.metadata,
+    }, p.idempotencyKey);
+  }
+
   retrieveSession(id: string) {
     return this.call('GET', `/v1/checkout/sessions/${encodeURIComponent(id)}`);
   }

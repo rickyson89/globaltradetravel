@@ -4,6 +4,7 @@ import type { Reservation } from './db';
 import { assessFinanceIfDue, financeState, INTEREST_FREE_DAYS, isoDate } from './finance';
 import { money } from './pricing';
 import * as notify from './notify';
+import { runAutopay } from './autopay';
 
 const DAY = 86400000;
 
@@ -20,6 +21,9 @@ export async function runDaily(env: Bindings, nowMs = Date.now()) {
   // Unpaid checkouts older than 2 hours release their seats.
   await env.DB.prepare(`UPDATE reservations SET status='expired', updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now')
     WHERE status='pending_payment' AND paid_cents=0 AND created_at < strftime('%Y-%m-%dT%H:%M:%SZ','now','-2 hours')`).run();
+
+  // Automatic monthly payments (saved cards).
+  await runAutopay(env, origin, nowMs);
 
   const rows = (await env.DB.prepare(`SELECT r.*, t.title AS trip_title, t.start_date FROM reservations r JOIN trips t ON t.id=r.trip_id
     WHERE r.status='deposit_paid'`).all<Reservation & { trip_title: string; start_date: string | null }>()).results;

@@ -147,7 +147,7 @@ export function reservationsPage(me: Me, rows: (Reservation & { trip_title: stri
 // ---------- reservation workspace ----------
 export interface ResData {
   r: Reservation; trip: Trip; pkg: Package | null; f: FinanceState; travelers: (Traveler & { docs: any[] })[];
-  payments: any[]; refunds: any[]; notes: any[]; audit: any[];
+  payments: any[]; refunds: any[]; notes: any[]; audit: any[]; plan?: any;
 }
 /** "Paid add-ons: Visa Services · Flights from 1. Seattle 2. … 3. …" — empty when none. */
 export function addonLine(t: Traveler) {
@@ -224,6 +224,7 @@ export function reservationDetail(me: Me, d: ResData, flash: Flash, counts: Coun
     ${r.flight_count ? html`<div class="sumrow"><span>Flights: ${money(r.flight_unit_cents)} × ${r.flight_count}</span><span>${money(r.flight_unit_cents * r.flight_count)}</span></div>` : ''}
     ${r.addons_cents ? html`<div class="sumrow"><span>Subtotal</span><span>${money(r.subtotal_cents)}</span></div>` : ''}
     <div class="sumrow"><span>Tax (${r.tax_rate_bp / 100}%)</span><span>${money(r.tax_cents)}</span></div>
+    ${r.service_fee_cents ? html`<div class="sumrow"><span>Booking &amp; Payment Service Fee (${r.service_fee_bp / 100}%)</span><span>${money(r.service_fee_cents)}</span></div>` : ''}
     <div class="sumrow"><span>Trip total</span><span>${money(r.total_cents)}</span></div>
     ${r.finance_charge_cents ? html`<div class="sumrow"><span>Interest, 7% APR (${r.interest_months} month${r.interest_months === 1 ? '' : 's'}, last ${(r.finance_assessed_at || '').slice(0, 10)})</span><span>${money(r.finance_charge_cents)}</span></div>` : ''}
     <div class="sumrow total"><span>Amount due</span><span>${money(f.amount_due_cents)}</span></div>
@@ -235,6 +236,9 @@ export function reservationDetail(me: Me, d: ResData, flash: Flash, counts: Coun
     ${r.transfers ? html`<div class="sumrow"><span>Trip transfers</span><span>${r.transfers}</span></div>` : ''}
     ${f.balance_due_date ? html`<div class="sumrow"><span>Balance due</span><span>${fmtDate(f.balance_due_date)}${f.overdue ? html` <span class="st cancelled">overdue</span>` : ''}</span></div>` : ''}
     <div class="sumrow"><span>Installments used</span><span>${f.installments_paid} of 18</span></div>
+    ${d.plan ? html`<div class="sumrow"><span>Automatic payments</span><span>${({ active: 'On', pending: 'Card not saved yet', off: 'Off', failed: 'Stopped (3 failed tries)', done: 'Finished' } as Record<string, string>)[d.plan.status] || d.plan.status}${d.plan.card_label ? ` · ${d.plan.card_label}` : ''}${d.plan.status === 'active' && d.plan.next_date ? ` · next ${d.plan.next_date}` : ''} · ${d.plan.payments_made}/${d.plan.payments_planned} made</span></div>
+    ${d.plan.last_error ? html`<div class="sumrow"><span>Last autopay error</span><span style="color:#8a1f11">${d.plan.last_error}</span></div>` : ''}
+    ${['active', 'pending', 'failed'].includes(d.plan.status) ? html`<form method="post" action="/admin/reservations/${r.code}/autopay-off" class="inline" onsubmit="return confirm('Turn off automatic payments for this traveler?')"><button class="btn btn-outline mini" type="submit">Turn off automatic payments</button></form>` : ''}` : ''}
   </div>
 </div>
 <div class="card" style="margin-bottom:18px"><h2>Travelers &amp; travel preparation</h2><div class="stack">${d.travelers.map(trav)}</div></div>

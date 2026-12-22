@@ -156,7 +156,16 @@ admin.get('/reservations/:code', async (c) => {
   return v.reservationDetail(c.get('me'), {
     r, trip: trip!, pkg, f, travelers: tr.results.map((t) => ({ ...t, docs: docs.results.filter((d) => d.traveler_id === t.id) })),
     payments: pays.results, refunds: refunds.results, notes: notes.results, audit: audit.results,
+    plan: await DB.prepare('SELECT * FROM payment_plans WHERE reservation_id=?').bind(r.id).first<any>(),
   }, flash(c), await counts(c));
+});
+
+admin.post('/reservations/:code/autopay-off', async (c) => {
+  const r = await loadRes(c);
+  if (!r) return c.redirect('/admin/reservations', 302);
+  await c.env.DB.prepare("UPDATE payment_plans SET status='off', updated_at=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE reservation_id=? AND status IN ('active','pending','failed')").bind(r.id).run();
+  await log(c, 'autopay_off', r.code);
+  return go(c, `/admin/reservations/${r.code}`, 'saved');
 });
 
 /** Creates document requests (skipping any already requested) and emails the traveler once. */

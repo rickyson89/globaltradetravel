@@ -18,6 +18,7 @@
   "vars": {
     "SITE_URL": "https://globaltradetravel.com",
     "TAX_RATE_BP": "1000",
+    "SERVICE_FEE_BP": "300",
     "STAFF_EMAIL": "business@globaltradetravel.com",
     "MAIL_FROM": "Global Trade Travel <bookings@globaltradetravel.com>"
   }

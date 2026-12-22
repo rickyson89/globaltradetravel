@@ -9,7 +9,7 @@ export interface BookForm {
   t?: { first_name?: string; last_name?: string; email?: string; phone?: string; visa?: boolean; flight?: boolean; airports?: string[] }[];
 }
 
-export function bookPage(trip: Trip, pkgs: { pkg: Package; left: number | null }[], taxBp: number, form: BookForm = {}, error?: string): Response {
+export function bookPage(trip: Trip, pkgs: { pkg: Package; left: number | null }[], taxBp: number, feeBp: number, form: BookForm = {}, error?: string): Response {
   const avail = pkgs.filter((p) => p.left === null || p.left > 0);
   const selected = Number(form.package_id) || avail[0]?.pkg.id;
   const single = avail.length === 1;
@@ -92,7 +92,7 @@ export function bookPage(trip: Trip, pkgs: { pkg: Package; left: number | null }
         <label class="choice"><input type="radio" name="pay_option" value="deposit" ${form.pay_option !== 'full' ? raw('checked') : ''}><span style="flex:1"><strong style="color:#0b1d35">Pay a deposit now</strong><br><span class="muted">Pay the rest in up to 18 installments. No interest if you pay it off within 90 days; after that, 7% a year is added monthly on what's still owed. Everything must be paid 60 days before the trip starts.</span></span></label>
         <div class="dep-opts" role="radiogroup" aria-label="Deposit amount" style="display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 4px 40px"><span class="muted" style="align-self:center">Deposit:</span>${DEPOSIT_OPTIONS.map((d) => html`<label class="chip" style="cursor:pointer"><input type="radio" name="deposit_pct" value="${d}" ${(Number(form.deposit_pct) || 25) === d ? raw('checked') : ''}>${d}%</label>`)}</div>
         <label class="choice"><input type="radio" name="pay_option" value="full" ${form.pay_option === 'full' ? raw('checked') : ''}><span><strong style="color:#0b1d35">Pay in full now</strong></span></label>
-        <p class="muted" style="margin:4px 0 0;font-size:14px">Payments are non-refundable. You can move your booking to a different trip up to 90 days before departure.</p>
+        <p class="muted" style="margin:4px 0 0;font-size:14px">${feeBp ? html`The ${feeBp / 100}% Booking &amp; Payment Service Fee covers booking and payment processing and applies to every booking, however you pay. ` : ''}Payments are non-refundable. You can move your booking to a different trip up to 90 days before departure.</p>
       </div>
       <label class="check" style="margin-top:18px"><input type="checkbox" name="agree" value="1" required> <span>I agree to the <a href="/terms/" target="_blank" style="color:#8a6420">Terms &amp; Conditions</a> and the <a href="/cancellation-policy/" target="_blank" style="color:#8a6420">Cancellation Policy</a>.</span></label>
       <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
@@ -106,6 +106,7 @@ export function bookPage(trip: Trip, pkgs: { pkg: Package; left: number | null }
       <div class="sumrow"><span>Services</span><span id="s-svc">—</span></div>
       ${hasAddons ? html`<div class="sumrow"><span>Additional services</span><span id="s-add">—</span></div>` : ''}
       <div class="sumrow"><span>Tax (${taxBp / 100}%)</span><span id="s-tax">—</span></div>
+      ${feeBp ? html`<div class="sumrow"><span>Booking &amp; Payment Service Fee (${feeBp / 100}%)</span><span id="s-fee">—</span></div>` : ''}
       <div class="sumrow total"><span>Total</span><span id="s-total">—</span></div>
       <div class="due"><div class="sumrow"><span>Due today<span id="s-dp"></span></span><strong id="s-due">—</strong></div><div class="sumrow"><span>Remaining balance</span><span id="s-bal">—</span></div></div>
     </div>
@@ -116,7 +117,7 @@ export function bookPage(trip: Trip, pkgs: { pkg: Package; left: number | null }
 </div></section>
 <script>
 (function(){
-  var P=${raw(JSON.stringify(data))}, TAX=${taxBp}, VISA=${visaPrice ?? 0}, FLIGHT=${flightPrice ?? 0};
+  var P=${raw(JSON.stringify(data))}, TAX=${taxBp}, FEE=${feeBp}, VISA=${visaPrice ?? 0}, FLIGHT=${flightPrice ?? 0};
   var f=document.getElementById('book'), sel=document.getElementById('travelers');
   function $(id){return document.getElementById(id)}
   function m(c){var neg=c<0;c=Math.abs(c);return (neg?'−$':'$')+(c/100).toLocaleString('en-US',{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2})}
@@ -136,10 +137,10 @@ export function bookPage(trip: Trip, pkgs: { pkg: Package; left: number | null }
       if(ft&&ft.checked) add+=FLIGHT;
     });
     var dp=+((f.querySelector('input[name=deposit_pct]:checked')||{}).value||25);
-    var unit=p.p-p.d+p.s, sub=unit*n+add, tax=Math.round(sub*TAX/10000), tot=sub+tax, dep=Math.round(tot*dp/100);
+    var unit=p.p-p.d+p.s, sub=unit*n+add, tax=Math.round(sub*TAX/10000), fee=Math.round((sub+tax)*FEE/10000), tot=sub+tax+fee, dep=Math.round(tot*dp/100);
     var full=(f.querySelector('input[name=pay_option]:checked')||{}).value==='full';
     $('s-price').textContent=m(p.p*n); $('s-disc').textContent=p.d?('−'+m(p.d*n)):m(0); $('s-svc').textContent=m(p.s*n); if($('s-add')) $('s-add').textContent=m(add);
-    $('s-tax').textContent=m(tax); $('s-total').textContent=m(tot); $('s-due').textContent=m(full?tot:dep); $('s-dp').textContent=full?'':' ('+dp+'% deposit)'; f.querySelector('.dep-opts').style.opacity=full?'.5':'1'; $('s-bal').textContent=m(full?0:tot-dep);
+    $('s-tax').textContent=m(tax); if($('s-fee')) $('s-fee').textContent=m(fee); $('s-total').textContent=m(tot); $('s-due').textContent=m(full?tot:dep); $('s-dp').textContent=full?'':' ('+dp+'% deposit)'; f.querySelector('.dep-opts').style.opacity=full?'.5':'1'; $('s-bal').textContent=m(full?0:tot-dep);
   }
   f.addEventListener('change',function(e){ if(e.target.name==='deposit_pct'){ f.querySelector('input[name=pay_option][value=deposit]').checked=true; } upd(); }); upd();
   f.addEventListener('submit',function(e){

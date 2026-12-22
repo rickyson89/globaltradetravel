@@ -141,7 +141,7 @@ export function tripsPage(cards: TripCard[]): Response {
   return page({ title: 'Business Trips — Global Trade Travel', active: 'trips', canonical: '/trips/' }, body);
 }
 
-export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | null }[], taxBp: number): Response {
+export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | null }[], taxBp: number, feeBp = 0): Response {
   const itinerary = json<{ day: string; title: string; body?: string }[]>(trip.itinerary, []);
   const inc = json<string[]>(trip.included, []);
   const exc = json<string[]>(trip.excluded, []);
@@ -178,11 +178,12 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
   <aside class="card aside">
     <h2 style="font-size:22px">${pkgs.length > 1 ? 'Packages' : 'Trip price'}</h2>
     ${pkgs.length ? pkgs.map(({ pkg, left }) => {
-      const q = quote(pkg, 1, taxBp);
+      const q = quote(pkg, 1, taxBp, undefined, feeBp);
+      const extras = `${taxBp / 100}% tax${feeBp ? ` + ${feeBp / 100}% service fee` : ''}`;
       return html`<div class="pkg"><div><div class="nm">${pkg.name}</div>${pkg.description ? html`<div class="muted">${pkg.description}</div>` : ''}
         ${left !== null && left <= 5 ? html`<div class="muted" style="color:#8a1f11">${left > 0 ? `${left} seat${left === 1 ? '' : 's'} left` : 'Sold out'}</div>` : ''}</div>
         <div class="pr">${pkg.discount_cents ? html`<s>${money(pkg.price_cents)}</s>` : ''}<b>${money(pkg.price_cents - Math.min(pkg.discount_cents, pkg.price_cents))}</b><div class="muted">per traveler</div></div></div>
-        ${pkg.services_cents ? html`<div class="muted" style="margin:-4px 0 10px">+ ${money(pkg.services_cents)} services and ${taxBp / 100}% tax · deposit from ${money(Math.round(q.total_cents * 10 / 100))}</div>` : html`<div class="muted" style="margin:-4px 0 10px">+ ${taxBp / 100}% tax · deposit from ${money(Math.round(q.total_cents * 10 / 100))}</div>`}`;
+        ${pkg.services_cents ? html`<div class="muted" style="margin:-4px 0 10px">+ ${money(pkg.services_cents)} services, ${extras} · deposit from ${money(Math.round(q.total_cents * 10 / 100))}</div>` : html`<div class="muted" style="margin:-4px 0 10px">+ ${extras} · deposit from ${money(Math.round(q.total_cents * 10 / 100))}</div>`}`;
     }) : html`<p class="muted">Pricing for this trip will be announced soon.</p>`}
     ${trip.visa_service_cents != null || trip.flight_cents != null ? html`<div style="margin:6px 0 14px"><div class="eyebrow" style="margin-bottom:6px">Additional services</div>
       ${trip.visa_service_cents != null ? html`<div class="sumrow"><span>Visa Services</span><span>${money(trip.visa_service_cents)} <span class="muted">/ traveler</span></span></div>` : ''}

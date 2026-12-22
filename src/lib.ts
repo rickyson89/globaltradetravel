@@ -8,6 +8,7 @@ export interface Bindings {
   ASSETS: Fetcher;
   SITE_URL: string;
   TAX_RATE_BP?: string;
+  SERVICE_FEE_BP?: string;
   LEGACY_IMAGE_BASE?: string;
   IMPORT_TOKEN?: string;
   STRIPE_SECRET_KEY?: string;
@@ -23,6 +24,8 @@ export interface Bindings {
 export type Env = { Bindings: Bindings };
 export type C = Context<Env>;
 
+/** Booking & Payment Service Fee, in basis points (300 = 3%). */
+export const feeBp = (e: Bindings) => { const n = Number(e.SERVICE_FEE_BP ?? 0); return Number.isInteger(n) && n >= 0 && n <= 1000 ? n : 0; };
 export const taxBp = (e: Bindings) => { const n = Number(e.TAX_RATE_BP ?? 1000); return Number.isInteger(n) && n >= 0 && n <= 5000 ? n : 1000; };
 export const stripe = (e: Bindings) => (e.STRIPE_SECRET_KEY ? new Stripe(e.STRIPE_SECRET_KEY, e.STRIPE_API_BASE) : null);
 // Links (Stripe return pages, emails, sitemap) follow the address the site is being used on.

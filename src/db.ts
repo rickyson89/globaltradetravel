@@ -20,7 +20,7 @@ export interface Reservation {
   paid_cents: number; created_at: string; deposit_paid_at: string | null; finance_charge_cents: number;
   finance_assessed_at: string | null; cancelled_at: string | null; notes: string | null; refunded_cents: number;
   visa_unit_cents: number; flight_unit_cents: number; visa_count: number; flight_count: number; addons_cents: number;
-  interest_months: number; transfers: number;
+  interest_months: number; transfers: number; service_fee_bp: number; service_fee_cents: number;
 }
 export interface Traveler {
   id: number; reservation_id: number; position: number; first_name: string; last_name: string; email: string | null; phone: string | null;
@@ -99,11 +99,11 @@ export async function createReservation(db: D1Database, p: {
   const q = p.quote;
   const ins = await db.prepare(`INSERT INTO reservations (code, trip_id, package_id, environment, pay_option, lead_name, lead_email, lead_phone,
       travelers_count, unit_price_cents, unit_discount_cents, unit_services_cents, subtotal_cents, tax_rate_bp, tax_cents, total_cents, deposit_pct, deposit_cents,
-      visa_unit_cents, flight_unit_cents, visa_count, flight_count, addons_cents)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
+      visa_unit_cents, flight_unit_cents, visa_count, flight_count, addons_cents, service_fee_bp, service_fee_cents)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
     .bind(code, p.trip.id, p.pkg.id, p.env, p.payOption, p.lead.name, p.lead.email, p.lead.phone || null, q.travelers,
       q.unit_price_cents, q.unit_discount_cents, q.unit_services_cents, q.subtotal_cents, q.tax_rate_bp, q.tax_cents, q.total_cents, q.deposit_pct, q.deposit_cents,
-      q.visa_unit_cents, q.flight_unit_cents, q.visa_count, q.flight_count, q.addons_cents)
+      q.visa_unit_cents, q.flight_unit_cents, q.visa_count, q.flight_count, q.addons_cents, q.service_fee_bp, q.service_fee_cents)
     .first<Reservation>();
   if (!ins) throw new Error('Could not create reservation');
   await db.batch(p.travelers.map((t, i) => db.prepare('INSERT INTO travelers (reservation_id, position, first_name, last_name, email, phone, addon_visa, addon_flight, airports) VALUES (?,?,?,?,?,?,?,?,?)')

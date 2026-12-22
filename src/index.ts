@@ -9,10 +9,11 @@ import { travelerCookie } from './auth';
 import { sniff } from './docs';
 import { escape } from './views/html';
 import { cancellationPolicy, terms, privacy } from './policies';
-import { type Bindings, type Env, type C, taxBp, stripe, site, EMAIL_RE, clean, afterPaid, startCheckout } from './lib';
+import { type Bindings, type Env, type C, taxBp, feeBp, stripe, site, EMAIL_RE, clean, afterPaid, startCheckout } from './lib';
 import portal from './routes/portal';
 import adminRoutes from './routes/admin';
 import { runDaily } from './cron';
+import { completeSetup } from './autopay';
 
 const app = new Hono<Env>();
 
@@ -62,7 +63,7 @@ app.get('/trips/:slug', (c) => c.redirect(`/trips/${c.req.param('slug')}/`, 301)
 app.get('/trips/:slug/', async (c) => {
   const trip = await db.tripBySlug(c.env.DB, c.req.param('slug'));
   if (!trip || trip.status === 'draft') return notFound();
-  return tripDetailPage(trip, await packagesWithSeats(c.env, trip.id), taxBp(c.env));
+  return tripDetailPage(trip, await packagesWithSeats(c.env, trip.id), taxBp(c.env), feeBp(c.env));
 });
 app.get('/terms/', () => textPage('Terms & Conditions', terms));
 app.get('/cancellation-policy/', () => textPage('Cancellation & Transfer Policy', cancellationPolicy));
@@ -126,7 +127,7 @@ app.get('/book/:slug/', async (c) => {
   const b = await loadBookable(c);
   if (!b) return notFound();
   if (!b.open) return c.redirect(`/trips/${b.trip.slug}/`, 302);
-  return bookPage(b.trip, b.pkgs, taxBp(c.env), { package_id: c.req.query('package') });
+  return bookPage(b.trip, b.pkgs, taxBp(c.env), feeBp(c.env), { package_id: c.req.query('package') });
 });
 
 
@@ -146,7 +147,7 @@ app.post('/book/:slug/', async (c) => {
       airports: [1, 2, 3].map((k) => clean(f[`t${i}_airport${k}`], 8).toUpperCase()).filter(Boolean),
     })),
   };
-  const fail = (msg: string, status = 400) => { const r = bookPage(b.trip, b.pkgs, taxBp(c.env), form, msg); return new Response(r.body, { status, headers: r.headers }); };
+  const fail = (msg: string, status = 400) => { const r = bookPage(b.trip, b.pkgs, taxBp(c.env), feeBp(c.env), form, msg); return new Response(r.body, { status, headers: r.headers }); };
 
   if (f.website) return c.text('Bad request', 400); // spam trap
   if (!b.open) return fail(db.bookingWindowOpen(b.trip) ? 'This trip is fully booked.' : `Online booking for this trip closed ${db.BOOKING_CLOSES_DAYS} days before departure. Please contact us.`, 409);
@@ -171,7 +172,7 @@ app.post('/book/:slug/', async (c) => {
   const q = quote({ ...chosen.pkg, deposit_pct: form.pay_option === 'deposit' ? depositPct : 25 }, n, taxBp(c.env), {
     visa_unit_cents: b.trip.visa_service_cents ?? 0, visa_count: travelers.filter((t) => t.visa).length,
     flight_unit_cents: b.trip.flight_cents ?? 0, flight_count: travelers.filter((t) => t.flight).length,
-  });
+  }, feeBp(c.env));
   const lead = { name: `${travelers[0].first_name} ${travelers[0].last_name}`, email: form.email!, phone: form.phone };
   const res = await db.createReservation(c.env.DB, { trip: b.trip, pkg: chosen.pkg, quote: q, env, payOption: form.pay_option as 'deposit' | 'full', lead, travelers });
   const amount = form.pay_option === 'full' ? q.total_cents : q.deposit_cents;
@@ -236,6 +237,7 @@ app.post('/stripe/webhook', async (c) => {
   switch (event.type) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded': {
+      if (obj.mode === 'setup') { await completeSetup(c.env, site(c), obj.id); break; } // card saved for automatic payments
       // Re-read the session from Stripe rather than trusting the event body.
       const session = await s.retrieveSession(obj.id);
       const out = await db.settleSession(c.env.DB, session, env);
