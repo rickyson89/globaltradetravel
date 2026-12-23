@@ -373,10 +373,10 @@ export function tripsAdmin(me: Me, trips: (Trip & { pkgs: number; booked: number
   return shell(me, 'trips', 'Trips', html`<div class="bar"><h1>Trips &amp; prices</h1><a class="btn btn-gold" href="/admin/trips/new">Add a trip</a></div>
 <div class="tbl-box"><table class="tbl"><thead><tr><th>Trip</th><th>Dates</th><th>Status</th><th>Price</th><th class="num">Travelers booked</th><th></th></tr></thead><tbody>
 ${trips.length ? '' : html`<tr><td colspan="6" class="muted">No trips yet. Click <strong>Add a trip</strong> to create one.</td></tr>`}
-${trips.map((t) => html`<tr><td><strong>${t.title}</strong><br><span class="muted">/trips/${t.slug}/</span></td><td>${dateRange(t.start_date, t.end_date) || html`<span style="color:#8a1f11">not set</span>`}</td><td>${st(t.status === 'published' ? 'paid_in_full' : t.status === 'closed' ? 'cancelled' : 'pending_payment', t.status)}</td><td>${t.pkgs ? (t.pkgs === 1 ? 'Set' : `${t.pkgs} options`) : html`<span style="color:#8a1f11">Not set</span>`}</td><td class="num">${t.booked}</td>
+${trips.map((t) => html`<tr><td><strong>${t.title}</strong><br><span class="muted">/trips/${t.slug}/</span></td><td>${dateRange(t.start_date, t.end_date) || html`<span style="color:#8a1f11">not set</span>`}</td><td>${t.cancelled ? st('cancelled', 'cancelled') : st(t.status === 'published' ? 'paid_in_full' : t.status === 'closed' ? 'cancelled' : 'pending_payment', t.status)}</td><td>${t.pkgs ? (t.pkgs === 1 ? 'Set' : `${t.pkgs} options`) : html`<span style="color:#8a1f11">Not set</span>`}</td><td class="num">${t.booked}</td>
 <td>${link(`/admin/trips/${t.id}`, 'Edit')} · <a href="/admin/travelers?trip=${t.id}" style="color:#8a6420">Travelers</a> · <a href="/trips/${t.slug}/" target="_blank" style="color:#8a6420">View</a>
 <form method="post" action="/admin/trips/${t.id}/delete" class="inline" style="display:inline" onsubmit="return confirm('Delete the trip “${t.title}” and its prices? This can\u2019t be undone.${t.booked ? ' Its bookings are kept.' : ''}')"> · <button type="submit" style="background:none;border:0;padding:0;font:inherit;color:#8a1f11;cursor:pointer;text-decoration:underline">Delete</button></form></td></tr>`)}</tbody></table></div>
-<p class="muted">Booking opens when a trip is <strong>published</strong> and has a price set.</p>`, flash, counts);
+<p class="muted">Booking opens when a trip is <strong>published</strong> and has a price set. <strong>Cancelled</strong> trips stay on the website marked as cancelled and can't be booked.</p>`, flash, counts);
 }
 
 export function tripForm(me: Me, t: Partial<Trip> | null, pkgs: Package[], counts: Counts, flash: Flash): Response {
@@ -416,7 +416,7 @@ ${[...pkgs, null].map((p) => html`
   <label class="f">End date<input type="date" name="end_date" value="${v('end_date')}"></label></div>
   <div class="row3"><label class="f">Location<input name="location" maxlength="80" value="${v('location')}"></label>
   <label class="f">Image file name<input name="image" maxlength="120" value="${v('image')}" placeholder="Canton-Fair-Entrance-in-Motion.png"></label>
-  <label class="f">Status<select name="status">${(['draft', 'published', 'closed'] as const).map((s) => html`<option value="${s}" ${(v('status') || 'draft') === s ? raw('selected') : ''}>${s}</option>`)}</select></label></div>
+  <label class="f">Status<select name="status">${(['draft', 'published', 'closed', 'cancelled'] as const).map((s) => html`<option value="${s}" ${(t?.cancelled ? 'cancelled' : v('status') || 'draft') === s ? raw('selected') : ''}>${s}</option>`)}</select></label></div>
   <div class="row2"><label class="f">Card summary (1–2 sentences)<textarea name="summary" rows="2" maxlength="300">${v('summary')}</textarea></label>
   <label class="f">Tags<input name="tags" maxlength="120" value="${v('tags')}" placeholder="Trade fair • Sourcing • Networking"></label></div>
   <label class="f">Overview<textarea name="overview" rows="5">${v('overview')}</textarea></label>

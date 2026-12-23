@@ -50,7 +50,7 @@ async function cards(e: Bindings): Promise<TripCard[]> {
   return Promise.all(trips.map(async (trip) => {
     const pkgs = await db.packagesFor(e.DB, trip.id);
     const from = pkgs.length ? Math.min(...pkgs.map((p) => p.price_cents - Math.min(p.discount_cents, p.price_cents))) : null;
-    return { trip, from, bookable: trip.status === 'published' && pkgs.length > 0 && db.bookingWindowOpen(trip) };
+    return { trip, from, bookable: !trip.cancelled && trip.status === 'published' && pkgs.length > 0 && db.bookingWindowOpen(trip) };
   }));
 }
 
@@ -117,7 +117,7 @@ app.get('/images/:name', async (c) => {
 // ---------- booking ----------
 async function loadBookable(c: C) {
   const trip = await db.tripBySlug(c.env.DB, c.req.param('slug')!);
-  if (!trip || trip.status !== 'published') return null;
+  if (!trip || trip.status !== 'published' || trip.cancelled) return null;
   const pkgs = await packagesWithSeats(c.env, trip.id);
   if (!db.bookingWindowOpen(trip) || !pkgs.some((p) => p.left === null || p.left > 0)) return { trip, pkgs, open: false as const };
   return { trip, pkgs, open: true as const };

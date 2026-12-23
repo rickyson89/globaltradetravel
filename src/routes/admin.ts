@@ -464,7 +464,8 @@ function tripFields(f: Record<string, any>) {
     start_date: date(f.start_date), end_date: date(f.end_date), summary: clean(f.summary, 300) || null, tags: clean(f.tags, 120) || null,
     overview: String(f.overview ?? '').trim() || null, itinerary: JSON.stringify(itinerary), included: JSON.stringify(lines(f.included)), excluded: JSON.stringify(lines(f.excluded)),
     hotel: String(f.hotel ?? '').trim() || null, transportation: String(f.transportation ?? '').trim() || null, policies: String(f.policies ?? '').trim() || null,
-    image: clean(f.image, 120).replace(/[^A-Za-z0-9._-]/g, '') || null, status: ['draft', 'published', 'closed'].includes(String(f.status)) ? String(f.status) : 'draft',
+    image: clean(f.image, 120).replace(/[^A-Za-z0-9._-]/g, '') || null, status: f.status === 'cancelled' ? 'closed' : ['draft', 'published', 'closed'].includes(String(f.status)) ? String(f.status) : 'draft',
+    cancelled: f.status === 'cancelled' ? 1 : 0,
     sort: Number.parseInt(String(f.sort), 10) || 0,
     visa_service_cents: optPrice(f.visa_service), flight_cents: optPrice(f.flight_price),
     capacity: String(f.capacity ?? '').trim() === '' ? null : Number(f.capacity),
@@ -478,8 +479,8 @@ function tripError(t: ReturnType<typeof tripFields>): string | null {
   if (Number.isNaN(t.visa_service_cents) || Number.isNaN(t.flight_cents)) return 'Please enter additional service prices as amounts, for example 250 or 1,450.00 — or leave blank if not offered.';
   return null;
 }
-const TRIP_COLS = 'title, slug, season, location, start_date, end_date, summary, tags, overview, itinerary, included, excluded, hotel, transportation, policies, image, status, sort, visa_service_cents, flight_cents, capacity';
-const tripVals = (t: ReturnType<typeof tripFields>) => [t.title, t.slug, t.season, t.location, t.start_date, t.end_date, t.summary, t.tags, t.overview, t.itinerary, t.included, t.excluded, t.hotel, t.transportation, t.policies, t.image, t.status, t.sort, t.visa_service_cents, t.flight_cents, t.capacity];
+const TRIP_COLS = 'title, slug, season, location, start_date, end_date, summary, tags, overview, itinerary, included, excluded, hotel, transportation, policies, image, status, sort, visa_service_cents, flight_cents, capacity, cancelled';
+const tripVals = (t: ReturnType<typeof tripFields>) => [t.title, t.slug, t.season, t.location, t.start_date, t.end_date, t.summary, t.tags, t.overview, t.itinerary, t.included, t.excluded, t.hotel, t.transportation, t.policies, t.image, t.status, t.sort, t.visa_service_cents, t.flight_cents, t.capacity, t.cancelled];
 
 admin.post('/trips/new', adminOnly, async (c) => {
   const t = tripFields(await c.req.parseBody());

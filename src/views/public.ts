@@ -6,10 +6,11 @@ import { money, quote } from '../pricing';
 export interface TripCard { trip: Trip; from: number | null; bookable: boolean }
 
 /** Gold date ribbon across the top-left of a trip photo (nothing when the trip has no dates yet). */
-const ribbon = (t: Trip) => t.start_date ? html`<span class="ribbon">${ICON.cal}<span>${shortRange(t.start_date, t.end_date)}</span></span>` : '';
+const ribbon = (t: Trip) => t.cancelled ? html`<span class="ribbon cancelled"><span>Cancelled${t.start_date ? ` · ${shortRange(t.start_date, t.end_date)}` : ''}</span></span>`
+  : t.start_date ? html`<span class="ribbon">${ICON.cal}<span>${shortRange(t.start_date, t.end_date)}</span></span>` : '';
 
 const card = (c: TripCard) => html`
-<a class="trip-card" href="/trips/${c.trip.slug}/">
+<a class="trip-card${c.trip.cancelled ? ' is-cancelled' : ''}" href="/trips/${c.trip.slug}/">
   <div class="photo"><img src="${img(c.trip.image)}" alt="${c.trip.title}" loading="lazy">${ribbon(c.trip)}</div>
   <div class="body">
     <div class="season">${c.trip.season || ''}</div>
@@ -19,7 +20,7 @@ const card = (c: TripCard) => html`
     ${c.trip.start_date || c.from != null || c.trip.status === 'closed' ? html`
     <div class="meta">
       <span>${dateRange(c.trip.start_date, c.trip.end_date) || (c.trip.status === 'closed' ? '' : 'Dates coming soon')}</span>
-      ${c.trip.status === 'closed' || !bookingWindowOpen(c.trip) ? html`<span class="badge closed">Booking closed</span>` : c.from != null ? html`<span>From <strong>${money(c.from)}</strong></span>` : ''}
+      ${c.trip.cancelled ? html`<span class="badge cancelled">Trip cancelled</span>` : c.trip.status === 'closed' || !bookingWindowOpen(c.trip) ? html`<span class="badge closed">Booking closed</span>` : c.from != null ? html`<span>From <strong>${money(c.from)}</strong></span>` : ''}
     </div>` : ''}
   </div>
 </a>`;
@@ -148,7 +149,7 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
   const para = (t: string | null) => (t || '').split(/\n{2,}/).filter(Boolean).map((p) => html`<p>${p}</p>`);
   const windowOpen = bookingWindowOpen(trip), bookBy = bookByDate(trip);
   const soldOut = pkgs.length > 0 && !pkgs.some((p) => p.left === null || p.left > 0);
-  const open = trip.status === 'published' && windowOpen && pkgs.length > 0 && !soldOut;
+  const open = !trip.cancelled && trip.status === 'published' && windowOpen && pkgs.length > 0 && !soldOut;
   const body = html`
 <section class="page-hero"><div class="shade"><div class="wrap">
   <a class="crumb" href="/trips/">${ICON.back} All trips</a>
@@ -161,6 +162,7 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
 </div></div></section>
 <section class="detail"><div class="wrap"><div class="cols">
   <div class="main">
+    ${trip.cancelled ? html`<div class="alert err" style="font-size:16px"><strong>This trip has been cancelled.</strong> It is no longer available to book. Please see our other trips, or email <a href="mailto:business@globaltradetravel.com" style="color:inherit">business@globaltradetravel.com</a> with any questions.</div>` : ''}
     <div class="photo cover-wrap"><img class="cover" src="${img(trip.image)}" alt="${trip.title}">${ribbon(trip)}</div>
     <div class="card"><h2>Overview</h2>${para(trip.overview || trip.summary)}</div>
     ${itinerary.length ? html`<div class="card"><h2>Itinerary</h2><div class="itin">${itinerary.map((d) => html`<div class="row"><div class="day">${d.day}</div><div><strong style="color:#0b1d35">${d.title}</strong>${d.body ? html`<div class="muted">${d.body}</div>` : ''}</div></div>`)}</div></div>` : ''}
@@ -191,7 +193,7 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
       <div class="muted" style="font-size:13px;margin-top:4px">Optional — add them when you book.</div></div>` : ''}
     <div class="due" style="font-size:14px;color:#c3cddb">Reserve with a <strong>10%, 15%, 25% or 50%</strong> deposit. Pay the rest in installments — no interest for 90 days, then 7% a year. Everything is due 60 days before departure.</div>
     ${open ? html`<a class="btn btn-gold" style="width:100%;font-size:16px" href="/book/${trip.slug}/">Book This Trip ${ICON.arrow}</a>`
-      : html`<a class="btn btn-navy" style="width:100%" href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Interested in ' + trip.title)}">${trip.status === 'closed' || !windowOpen ? 'Booking closed — contact us' : soldOut ? 'Sold out — join the waitlist' : 'Get notified when booking opens'}</a>`}
+      : html`<a class="btn btn-navy" style="width:100%" href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Interested in ' + trip.title)}">${trip.cancelled ? 'Trip cancelled — see other trips' : trip.status === 'closed' || !windowOpen ? 'Booking closed — contact us' : soldOut ? 'Sold out — join the waitlist' : 'Get notified when booking opens'}</a>`}
     ${open && bookBy ? html`<p class="muted" style="text-align:center;margin:10px 0 0;font-size:14px">Book by ${fmtDate(bookBy)} · online booking closes ${BOOKING_CLOSES_DAYS} days before departure</p>` : ''}
     <p class="muted" style="text-align:center;margin:12px 0 0">Secure checkout by Stripe</p>
   </aside>

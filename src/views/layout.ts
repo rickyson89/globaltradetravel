@@ -32,7 +32,7 @@ ${o.canonical ? html`<link rel="canonical" href="${o.canonical}">` : ''}
 <meta property="og:title" content="${o.title}">
 <meta property="og:image" content="/images/gtt-banner-skyline.jpg">
 <link rel="icon" href="/images/favicon.png">
-<link rel="stylesheet" href="/css/site.css?v=6">
+<link rel="stylesheet" href="/css/site.css?v=7">
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>

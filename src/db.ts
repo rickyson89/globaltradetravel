@@ -6,7 +6,7 @@ export interface Trip {
   overview: string | null; itinerary: string | null; included: string | null; excluded: string | null;
   hotel: string | null; transportation: string | null; policies: string | null; image: string | null;
   status: 'draft' | 'published' | 'closed'; sort: number;
-  visa_service_cents: number | null; flight_cents: number | null; capacity: number | null;
+  visa_service_cents: number | null; flight_cents: number | null; capacity: number | null; cancelled?: number;
 }
 export interface Package {
   id: number; trip_id: number; name: string; description: string | null; price_cents: number;
