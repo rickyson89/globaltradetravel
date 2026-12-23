@@ -34,7 +34,7 @@ export const installmentsPaid = (db: D1Database, reservationId: number) =>
 export const json = <T>(s: string | null | undefined, fallback: T): T => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
 
 export const tripsPublished = (db: D1Database) =>
-  db.prepare("SELECT * FROM trips WHERE status IN ('published','closed') AND deleted_at IS NULL ORDER BY sort, COALESCE(start_date,'9999'), id").all<Trip>().then((r) => r.results);
+  db.prepare("SELECT * FROM trips WHERE status IN ('published','closed') AND deleted_at IS NULL ORDER BY cancelled, sort, COALESCE(start_date,'9999'), id").all<Trip>().then((r) => r.results);
 
 export const tripBySlug = (db: D1Database, slug: string) =>
   db.prepare("SELECT * FROM trips WHERE slug = ? AND deleted_at IS NULL").bind(slug).first<Trip>();
