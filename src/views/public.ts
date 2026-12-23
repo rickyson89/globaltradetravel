@@ -192,8 +192,9 @@ export function tripDetailPage(trip: Trip, pkgs: { pkg: Package; left: number | 
       ${trip.flight_cents != null ? html`<div class="sumrow"><span>Round-trip flight</span><span>${money(trip.flight_cents)} <span class="muted">/ traveler</span></span></div>` : ''}
       <div class="muted" style="font-size:13px;margin-top:4px">Optional — add them when you book.</div></div>` : ''}
     <div class="due" style="font-size:14px;color:#c3cddb">Reserve with a <strong>10%, 15%, 25% or 50%</strong> deposit. Pay the rest in installments — no interest for 90 days, then 7% a year. Everything is due 60 days before departure.</div>
-    ${open ? html`<a class="btn btn-gold" style="width:100%;font-size:16px" href="/book/${trip.slug}/">Book This Trip ${ICON.arrow}</a>`
-      : html`<a class="btn btn-navy" style="width:100%" href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Interested in ' + trip.title)}">${trip.cancelled ? 'Trip cancelled — see other trips' : trip.status === 'closed' || !windowOpen ? 'Booking closed — contact us' : soldOut ? 'Sold out — join the waitlist' : 'Get notified when booking opens'}</a>`}
+    ${trip.cancelled ? html`<a class="btn btn-navy" style="width:100%" href="/trips/">Trip cancelled — see other trips</a>`
+      : open ? html`<a class="btn btn-gold" style="width:100%;font-size:16px" href="/book/${trip.slug}/">Book This Trip ${ICON.arrow}</a>`
+      : html`<a class="btn btn-navy" style="width:100%" href="mailto:business@globaltradetravel.com?subject=${encodeURIComponent('Interested in ' + trip.title)}">${trip.status === 'closed' || !windowOpen ? 'Booking closed — contact us' : soldOut ? 'Sold out — join the waitlist' : 'Get notified when booking opens'}</a>`}
     ${open && bookBy ? html`<p class="muted" style="text-align:center;margin:10px 0 0;font-size:14px">Book by ${fmtDate(bookBy)} · online booking closes ${BOOKING_CLOSES_DAYS} days before departure</p>` : ''}
     <p class="muted" style="text-align:center;margin:12px 0 0">Secure checkout by Stripe</p>
   </aside>
